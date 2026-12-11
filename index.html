@@ -1,0 +1,1725 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>木韻馬林巴 - 4.3 八度音樂會馬林巴琴遊戲</title>
+    <!-- Tailwind CSS -->
+    
+    <!-- Tone.js 用於合成溫暖的馬林巴木質琴音 -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/tone/14.8.49/Tone.js"></script>
+    <!-- Google Fonts -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Noto+Sans+TC:wght@400;500;700;900&display=swap" rel="stylesheet">
+
+    <style>
+        /* 溫暖木質音樂廳主題 */
+        :root {
+            --bg-dark: #18100c;
+            --bg-panel: #261b15;
+            --accent-gold: #f59e0b;
+        }
+
+        * {
+            box-sizing: border-box;
+            -webkit-tap-highlight-color: transparent;
+            user-select: none;
+            -webkit-user-select: none;
+        }
+
+        body {
+            font-family: 'Noto Sans TC', 'Fredoka', sans-serif;
+            background: radial-gradient(circle at 50% 0%, #3a261c 0%, #18100c 65%, #0f0a07 100%);
+            color: #fef3c7;
+            margin: 0;
+            min-height: 100vh;
+            overflow-x: hidden;
+            touch-action: manipulation;
+        }
+
+        /* 遊戲主舞台外框 */
+        .stage-container {
+            background: linear-gradient(180deg, rgba(24, 16, 12, 0.94) 0%, rgba(38, 27, 21, 0.98) 100%);
+            border: 1px solid rgba(251, 191, 36, 0.2);
+            box-shadow: 0 20px 55px rgba(0, 0, 0, 0.7), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+        }
+
+        /* 可橫向捲動的琴身舞台容器（讓手機與桌面都能舒適彈奏 52 鍵） */
+        .stage-scroll {
+            overflow-x: auto;
+            overflow-y: hidden;
+            scrollbar-width: thin;
+            scrollbar-color: rgba(245, 158, 11, 0.5) rgba(20, 13, 10, 0.7);
+            scroll-behavior: smooth;
+        }
+
+        .stage-scroll::-webkit-scrollbar {
+            height: 8px;
+        }
+        .stage-scroll::-webkit-scrollbar-track {
+            background: #140d0a;
+        }
+        .stage-scroll::-webkit-scrollbar-thumb {
+            background: linear-gradient(90deg, #b45309, #f59e0b);
+            border-radius: 999px;
+        }
+
+        /* 內部固定比例舞台（寬鍵模式 1450px / 全景模式 100% 寬） */
+        .stage-inner {
+            position: relative;
+            width: 100%;
+            min-width: 1180px;
+            transition: min-width 0.25s ease;
+        }
+
+        .stage-inner.compact-fit {
+            min-width: 100%;
+        }
+
+        /* 畫布樣式 */
+        #gameCanvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+            background: linear-gradient(180deg, rgba(16, 11, 8, 0.9) 0%, rgba(33, 22, 16, 0.95) 100%);
+        }
+
+        /* 馬林巴雙排琴架 */
+        .marimba-frame {
+            position: relative;
+            background: linear-gradient(180deg, #251711 0%, #160e0a 100%);
+            border-top: 3px solid #6b442e;
+            box-shadow: inset 0 12px 26px rgba(0, 0, 0, 0.75);
+            padding: 10px 8px 18px 8px;
+        }
+
+        /* 兩排琴鍵之間的金屬／深木支撐橫桿 */
+        .marimba-rail {
+            position: absolute;
+            left: 1%;
+            right: 1%;
+            height: 5px;
+            background: linear-gradient(180deg, #a1887f, #4e342e);
+            border-radius: 999px;
+            box-shadow: 0 2px 6px rgba(0, 0, 0, 0.7);
+            z-index: 1;
+            pointer-events: none;
+        }
+
+        /* 上排：變化音（升／降半音）琴鍵區 */
+        .accidental-row {
+            position: relative;
+            width: 100%;
+            height: 108px;
+            margin-bottom: 6px;
+            z-index: 4;
+        }
+
+        /* 下排：自然音（31 根）琴鍵區 */
+        .natural-row {
+            position: relative;
+            display: grid;
+            grid-template-columns: repeat(31, minmax(0, 1fr));
+            width: 100%;
+            height: 138px;
+            align-items: start;
+            z-index: 3;
+        }
+
+        /* 單根琴鍵插槽 */
+        .bar-slot {
+            position: relative;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            cursor: pointer;
+            touch-action: none;
+            height: 100%;
+            padding: 0 1.5px;
+        }
+
+        /* 上排半音鍵採用絕對定位，精準對齊下排兩鍵縫隙 */
+        .accidental-slot {
+            position: absolute;
+            bottom: 0;
+            transform: translateX(-50%);
+            width: calc((100% / 31) * 0.82);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: flex-end;
+            cursor: pointer;
+            touch-action: none;
+            z-index: 5;
+        }
+
+        /* 金屬共鳴管（隨音高呈現經典弧形） */
+        .resonator-tube {
+            position: absolute;
+            top: 8px;
+            width: 56%;
+            background: linear-gradient(90deg, #57534e 0%, #d6d3d1 35%, #a8a29e 68%, #44403c 100%);
+            border-radius: 0 0 999px 999px;
+            opacity: 0.42;
+            z-index: 0;
+            pointer-events: none;
+            box-shadow: inset 0 -4px 8px rgba(0, 0, 0, 0.55);
+        }
+
+        /* 紅木琴鍵本體 */
+        .marimba-bar {
+            position: relative;
+            width: 100%;
+            border-radius: 6px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: space-between;
+            padding: 6px 1px;
+            z-index: 2;
+            transition: transform 0.05s cubic-bezier(0.22, 1, 0.36, 1);
+            will-change: transform;
+            background-image:
+                repeating-linear-gradient(
+                    90deg,
+                    rgba(255, 255, 255, 0.035) 0px,
+                    rgba(255, 255, 255, 0.035) 1.5px,
+                    rgba(0, 0, 0, 0.06) 1.5px,
+                    rgba(0, 0, 0, 0.06) 4px
+                ),
+                linear-gradient(180deg, var(--bar-top) 0%, var(--bar-mid) 55%, var(--bar-bot) 100%);
+            box-shadow:
+                0 5px 0 rgba(0, 0, 0, 0.55),
+                0 8px 14px rgba(0, 0, 0, 0.5),
+                inset 0 1.5px 2px rgba(255, 255, 255, 0.28),
+                inset 0 -3px 5px rgba(0, 0, 0, 0.4);
+            border: 1px solid rgba(255, 232, 200, 0.14);
+        }
+
+        /* 半音琴鍵（略高起、顏色更深沉如黑檀／深紅木） */
+        .marimba-bar.sharp-bar {
+            border-radius: 5px;
+            padding: 5px 1px;
+            border-color: rgba(251, 191, 36, 0.2);
+            box-shadow:
+                0 6px 0 rgba(0, 0, 0, 0.72),
+                0 10px 16px rgba(0, 0, 0, 0.65),
+                inset 0 1.5px 2px rgba(255, 255, 255, 0.22),
+                inset 0 -3px 6px rgba(0, 0, 0, 0.55);
+        }
+
+        /* 上下兩顆黃銅固定鉚釘 */
+        .marimba-bar::before,
+        .marimba-bar::after {
+            content: '';
+            width: 4.5px;
+            height: 4.5px;
+            border-radius: 50%;
+            background: radial-gradient(circle at 35% 35%, #fef08a, #b45309);
+            box-shadow: 0 1px 2px rgba(0, 0, 0, 0.75);
+            opacity: 0.88;
+            flex-shrink: 0;
+        }
+
+        /* 中央 C (C4) 標記微光 */
+        .marimba-bar.middle-c {
+            box-shadow:
+                0 5px 0 rgba(0, 0, 0, 0.55),
+                0 0 0 1.5px rgba(253, 224, 71, 0.65),
+                inset 0 1.5px 2px rgba(255, 255, 255, 0.35);
+        }
+
+        /* 敲擊時的下沉與發光回饋 */
+        /* 效能：敲擊只做位移，不重畫發光（發光改由畫布上的光柱表現） */
+        .marimba-bar.active {
+            transform: translateY(4px) scale(0.96);
+        }
+
+        /* 遊戲風格立體按鈕 */
+        .game-btn {
+            background: linear-gradient(180deg, #f59e0b 0%, #d97706 100%);
+            color: #1c1410;
+            font-weight: 800;
+            border: 1px solid #fde68a;
+            box-shadow: 0 4px 0 #92400e, 0 8px 16px rgba(0, 0, 0, 0.35);
+            transition: transform 0.08s ease, box-shadow 0.08s ease, filter 0.12s ease;
+        }
+
+        .game-btn:hover { filter: brightness(1.08); }
+        .game-btn:active {
+            transform: translateY(3px);
+            box-shadow: 0 1px 0 #92400e, 0 3px 8px rgba(0, 0, 0, 0.35);
+        }
+
+        .game-btn-secondary {
+            background: linear-gradient(180deg, #443127 0%, #2c1f19 100%);
+            color: #fef3c7;
+            font-weight: 700;
+            border: 1px solid rgba(251, 191, 36, 0.3);
+            box-shadow: 0 4px 0 #17100c, 0 6px 14px rgba(0, 0, 0, 0.35);
+            transition: transform 0.08s ease, box-shadow 0.08s ease, background 0.15s ease;
+        }
+
+        .game-btn-secondary:hover {
+            border-color: rgba(251, 191, 36, 0.65);
+            background: linear-gradient(180deg, #523b2f 0%, #36261f 100%);
+        }
+
+        .game-btn-secondary:active {
+            transform: translateY(3px);
+            box-shadow: 0 1px 0 #17100c;
+        }
+
+        .mode-tab.active-tab {
+            background: linear-gradient(180deg, #f59e0b 0%, #d97706 100%);
+            color: #1c1410;
+            box-shadow: 0 2px 10px rgba(245, 158, 11, 0.4);
+        }
+
+        @keyframes popIn {
+            0% { transform: scale(0.88); opacity: 0; }
+            100% { transform: scale(1); opacity: 1; }
+        }
+        .animate-pop {
+            animation: popIn 0.24s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+        }
+
+        @media (max-width: 768px) {
+            .accidental-row { height: 90px; }
+            .natural-row { height: 118px; }
+        }
+    </style>
+<style>/* 預先編好的 Tailwind 樣式（不再在瀏覽器裡即時編譯） */
+*, ::before, ::after{--tw-border-spacing-x:0;--tw-border-spacing-y:0;--tw-translate-x:0;--tw-translate-y:0;--tw-rotate:0;--tw-skew-x:0;--tw-skew-y:0;--tw-scale-x:1;--tw-scale-y:1;--tw-pan-x: ;--tw-pan-y: ;--tw-pinch-zoom: ;--tw-scroll-snap-strictness:proximity;--tw-gradient-from-position: ;--tw-gradient-via-position: ;--tw-gradient-to-position: ;--tw-ordinal: ;--tw-slashed-zero: ;--tw-numeric-figure: ;--tw-numeric-spacing: ;--tw-numeric-fraction: ;--tw-ring-inset: ;--tw-ring-offset-width:0px;--tw-ring-offset-color:#fff;--tw-ring-color:rgb(59 130 246 / 0.5);--tw-ring-offset-shadow:0 0 #0000;--tw-ring-shadow:0 0 #0000;--tw-shadow:0 0 #0000;--tw-shadow-colored:0 0 #0000;--tw-blur: ;--tw-brightness: ;--tw-contrast: ;--tw-grayscale: ;--tw-hue-rotate: ;--tw-invert: ;--tw-saturate: ;--tw-sepia: ;--tw-drop-shadow: ;--tw-backdrop-blur: ;--tw-backdrop-brightness: ;--tw-backdrop-contrast: ;--tw-backdrop-grayscale: ;--tw-backdrop-hue-rotate: ;--tw-backdrop-invert: ;--tw-backdrop-opacity: ;--tw-backdrop-saturate: ;--tw-backdrop-sepia: ;--tw-contain-size: ;--tw-contain-layout: ;--tw-contain-paint: ;--tw-contain-style: }::backdrop{--tw-border-spacing-x:0;--tw-border-spacing-y:0;--tw-translate-x:0;--tw-translate-y:0;--tw-rotate:0;--tw-skew-x:0;--tw-skew-y:0;--tw-scale-x:1;--tw-scale-y:1;--tw-pan-x: ;--tw-pan-y: ;--tw-pinch-zoom: ;--tw-scroll-snap-strictness:proximity;--tw-gradient-from-position: ;--tw-gradient-via-position: ;--tw-gradient-to-position: ;--tw-ordinal: ;--tw-slashed-zero: ;--tw-numeric-figure: ;--tw-numeric-spacing: ;--tw-numeric-fraction: ;--tw-ring-inset: ;--tw-ring-offset-width:0px;--tw-ring-offset-color:#fff;--tw-ring-color:rgb(59 130 246 / 0.5);--tw-ring-offset-shadow:0 0 #0000;--tw-ring-shadow:0 0 #0000;--tw-shadow:0 0 #0000;--tw-shadow-colored:0 0 #0000;--tw-blur: ;--tw-brightness: ;--tw-contrast: ;--tw-grayscale: ;--tw-hue-rotate: ;--tw-invert: ;--tw-saturate: ;--tw-sepia: ;--tw-drop-shadow: ;--tw-backdrop-blur: ;--tw-backdrop-brightness: ;--tw-backdrop-contrast: ;--tw-backdrop-grayscale: ;--tw-backdrop-hue-rotate: ;--tw-backdrop-invert: ;--tw-backdrop-opacity: ;--tw-backdrop-saturate: ;--tw-backdrop-sepia: ;--tw-contain-size: ;--tw-contain-layout: ;--tw-contain-paint: ;--tw-contain-style: }/* ! tailwindcss v3.4.17 | MIT License | https://tailwindcss.com */*,::after,::before{box-sizing:border-box;border-width:0;border-style:solid;border-color:#e5e7eb}::after,::before{--tw-content:''}:host,html{line-height:1.5;-webkit-text-size-adjust:100%;-moz-tab-size:4;tab-size:4;font-family:ui-sans-serif, system-ui, sans-serif, "Apple Color Emoji", "Segoe UI Emoji", "Segoe UI Symbol", "Noto Color Emoji";font-feature-settings:normal;font-variation-settings:normal;-webkit-tap-highlight-color:transparent}body{margin:0;line-height:inherit}hr{height:0;color:inherit;border-top-width:1px}abbr:where([title]){-webkit-text-decoration:underline dotted;text-decoration:underline dotted}h1,h2,h3,h4,h5,h6{font-size:inherit;font-weight:inherit}a{color:inherit;text-decoration:inherit}b,strong{font-weight:bolder}code,kbd,pre,samp{font-family:ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;font-feature-settings:normal;font-variation-settings:normal;font-size:1em}small{font-size:80%}sub,sup{font-size:75%;line-height:0;position:relative;vertical-align:baseline}sub{bottom:-.25em}sup{top:-.5em}table{text-indent:0;border-color:inherit;border-collapse:collapse}button,input,optgroup,select,textarea{font-family:inherit;font-feature-settings:inherit;font-variation-settings:inherit;font-size:100%;font-weight:inherit;line-height:inherit;letter-spacing:inherit;color:inherit;margin:0;padding:0}button,select{text-transform:none}button,input:where([type=button]),input:where([type=reset]),input:where([type=submit]){-webkit-appearance:button;background-color:transparent;background-image:none}:-moz-focusring{outline:auto}:-moz-ui-invalid{box-shadow:none}progress{vertical-align:baseline}::-webkit-inner-spin-button,::-webkit-outer-spin-button{height:auto}[type=search]{-webkit-appearance:textfield;outline-offset:-2px}::-webkit-search-decoration{-webkit-appearance:none}::-webkit-file-upload-button{-webkit-appearance:button;font:inherit}summary{display:list-item}blockquote,dd,dl,figure,h1,h2,h3,h4,h5,h6,hr,p,pre{margin:0}fieldset{margin:0;padding:0}legend{padding:0}menu,ol,ul{list-style:none;margin:0;padding:0}dialog{padding:0}textarea{resize:vertical}input::placeholder,textarea::placeholder{opacity:1;color:#9ca3af}[role=button],button{cursor:pointer}:disabled{cursor:default}audio,canvas,embed,iframe,img,object,svg,video{display:block;vertical-align:middle}img,video{max-width:100%;height:auto}[hidden]:where(:not([hidden=until-found])){display:none}.pointer-events-none{pointer-events:none}.fixed{position:fixed}.absolute{position:absolute}.relative{position:relative}.inset-0{inset:0px}.inset-x-0{left:0px;right:0px}.bottom-5{bottom:1.25rem}.left-0{left:0px}.left-1\/2{left:50%}.right-0{right:0px}.top-0{top:0px}.z-20{z-index:20}.z-30{z-index:30}.z-50{z-index:50}.mb-1{margin-bottom:0.25rem}.mb-1\.5{margin-bottom:0.375rem}.mb-2{margin-bottom:0.5rem}.mb-3\.5{margin-bottom:0.875rem}.mb-4{margin-bottom:1rem}.mb-5{margin-bottom:1.25rem}.ml-1{margin-left:0.25rem}.ml-auto{margin-left:auto}.mt-1{margin-top:0.25rem}.mt-3{margin-top:0.75rem}.block{display:block}.flex{display:flex}.table{display:table}.grid{display:grid}.hidden{display:none}.h-1\.5{height:0.375rem}.h-9{height:2.25rem}.h-\[220px\]{height:220px}.h-full{height:100%}.w-0{width:0px}.w-9{width:2.25rem}.w-full{width:100%}.min-w-\[112px\]{min-width:112px}.min-w-\[78px\]{min-width:78px}.max-w-\[1440px\]{max-width:1440px}.max-w-lg{max-width:32rem}.max-w-sm{max-width:24rem}.flex-1{flex:1 1 0%}.shrink-0{flex-shrink:0}.-translate-x-1\/2{--tw-translate-x:-50%;transform:translate(var(--tw-translate-x), var(--tw-translate-y)) rotate(var(--tw-rotate)) skewX(var(--tw-skew-x)) skewY(var(--tw-skew-y)) scaleX(var(--tw-scale-x)) scaleY(var(--tw-scale-y))}.transform{transform:translate(var(--tw-translate-x), var(--tw-translate-y)) rotate(var(--tw-rotate)) skewX(var(--tw-skew-x)) skewY(var(--tw-skew-y)) scaleX(var(--tw-scale-x)) scaleY(var(--tw-scale-y))}.cursor-pointer{cursor:pointer}.select-none{-webkit-user-select:none;user-select:none}.resize{resize:both}.grid-cols-2{grid-template-columns:repeat(2, minmax(0, 1fr))}.flex-col{flex-direction:column}.flex-wrap{flex-wrap:wrap}.items-center{align-items:center}.justify-center{justify-content:center}.justify-between{justify-content:space-between}.gap-1\.5{gap:0.375rem}.gap-2{gap:0.5rem}.gap-2\.5{gap:0.625rem}.gap-3{gap:0.75rem}.gap-4{gap:1rem}.gap-0\.5{gap:0.125rem}.overflow-hidden{overflow:hidden}.rounded-2xl{border-radius:1rem}.rounded-3xl{border-radius:1.5rem}.rounded-full{border-radius:9999px}.rounded-lg{border-radius:0.5rem}.rounded-xl{border-radius:0.75rem}.rounded{border-radius:0.25rem}.border{border-width:1px}.border-2{border-width:2px}.border-amber-400\/35{border-color:rgb(251 191 36 / 0.35)}.border-amber-400\/40{border-color:rgb(251 191 36 / 0.4)}.border-amber-400\/50{border-color:rgb(251 191 36 / 0.5)}.border-amber-500\/15{border-color:rgb(245 158 11 / 0.15)}.border-amber-500\/20{border-color:rgb(245 158 11 / 0.2)}.border-amber-500\/25{border-color:rgb(245 158 11 / 0.25)}.border-amber-500\/30{border-color:rgb(245 158 11 / 0.3)}.border-amber-400{--tw-border-opacity:1;border-color:rgb(251 191 36 / var(--tw-border-opacity, 1))}.bg-\[\#160f0c\]{--tw-bg-opacity:1;background-color:rgb(22 15 12 / var(--tw-bg-opacity, 1))}.bg-\[\#1e140f\]\/90{background-color:rgb(30 20 15 / 0.9)}.bg-\[\#2b1d15\]{--tw-bg-opacity:1;background-color:rgb(43 29 21 / var(--tw-bg-opacity, 1))}.bg-\[\#2e2018\]{--tw-bg-opacity:1;background-color:rgb(46 32 24 / var(--tw-bg-opacity, 1))}.bg-amber-500\/20{background-color:rgb(245 158 11 / 0.2)}.bg-black\/50{background-color:rgb(0 0 0 / 0.5)}.bg-black\/75{background-color:rgb(0 0 0 / 0.75)}.bg-black\/55{background-color:rgb(0 0 0 / 0.55)}.bg-gradient-to-b{background-image:linear-gradient(to bottom, var(--tw-gradient-stops))}.bg-gradient-to-br{background-image:linear-gradient(to bottom right, var(--tw-gradient-stops))}.bg-gradient-to-r{background-image:linear-gradient(to right, var(--tw-gradient-stops))}.from-\[\#2f2018\]{--tw-gradient-from:#2f2018 var(--tw-gradient-from-position);--tw-gradient-to:rgb(47 32 24 / 0) var(--tw-gradient-to-position);--tw-gradient-stops:var(--tw-gradient-from), var(--tw-gradient-to)}.from-amber-400{--tw-gradient-from:#fbbf24 var(--tw-gradient-from-position);--tw-gradient-to:rgb(251 191 36 / 0) var(--tw-gradient-to-position);--tw-gradient-stops:var(--tw-gradient-from), var(--tw-gradient-to)}.from-amber-500{--tw-gradient-from:#f59e0b var(--tw-gradient-from-position);--tw-gradient-to:rgb(245 158 11 / 0) var(--tw-gradient-to-position);--tw-gradient-stops:var(--tw-gradient-from), var(--tw-gradient-to)}.via-yellow-400{--tw-gradient-to:rgb(250 204 21 / 0)  var(--tw-gradient-to-position);--tw-gradient-stops:var(--tw-gradient-from), #facc15 var(--tw-gradient-via-position), var(--tw-gradient-to)}.to-\[\#1e140f\]{--tw-gradient-to:#1e140f var(--tw-gradient-to-position)}.to-emerald-400{--tw-gradient-to:#34d399 var(--tw-gradient-to-position)}.to-orange-600{--tw-gradient-to:#ea580c var(--tw-gradient-to-position)}.p-2{padding:0.5rem}.p-1{padding:0.25rem}.p-3{padding:0.75rem}.p-4{padding:1rem}.p-6{padding:1.5rem}.px-2{padding-left:0.5rem;padding-right:0.5rem}.px-2\.5{padding-left:0.625rem;padding-right:0.625rem}.px-3{padding-left:0.75rem;padding-right:0.75rem}.px-3\.5{padding-left:0.875rem;padding-right:0.875rem}.px-4{padding-left:1rem;padding-right:1rem}.px-5{padding-left:1.25rem;padding-right:1.25rem}.px-7{padding-left:1.75rem;padding-right:1.75rem}.py-0\.5{padding-top:0.125rem;padding-bottom:0.125rem}.py-1{padding-top:0.25rem;padding-bottom:0.25rem}.py-1\.5{padding-top:0.375rem;padding-bottom:0.375rem}.py-2{padding-top:0.5rem;padding-bottom:0.5rem}.py-2\.5{padding-top:0.625rem;padding-bottom:0.625rem}.px-1{padding-left:0.25rem;padding-right:0.25rem}.text-center{text-align:center}.align-middle{vertical-align:middle}.text-2xl{font-size:1.5rem;line-height:2rem}.text-4xl{font-size:2.25rem;line-height:2.5rem}.text-\[10px\]{font-size:10px}.text-\[11px\]{font-size:11px}.text-base{font-size:1rem;line-height:1.5rem}.text-lg{font-size:1.125rem;line-height:1.75rem}.text-sm{font-size:0.875rem;line-height:1.25rem}.text-xl{font-size:1.25rem;line-height:1.75rem}.text-xs{font-size:0.75rem;line-height:1rem}.text-\[8px\]{font-size:8px}.text-\[9px\]{font-size:9px}.font-black{font-weight:900}.font-bold{font-weight:700}.uppercase{text-transform:uppercase}.tabular-nums{--tw-numeric-spacing:tabular-nums;font-variant-numeric:var(--tw-ordinal) var(--tw-slashed-zero) var(--tw-numeric-figure) var(--tw-numeric-spacing) var(--tw-numeric-fraction)}.leading-none{line-height:1}.leading-relaxed{line-height:1.625}.leading-tight{line-height:1.25}.tracking-wide{letter-spacing:0.025em}.tracking-wider{letter-spacing:0.05em}.tracking-widest{letter-spacing:0.1em}.text-amber-100{--tw-text-opacity:1;color:rgb(254 243 199 / var(--tw-text-opacity, 1))}.text-amber-200{--tw-text-opacity:1;color:rgb(253 230 138 / var(--tw-text-opacity, 1))}.text-amber-200\/80{color:rgb(253 230 138 / 0.8)}.text-amber-200\/90{color:rgb(253 230 138 / 0.9)}.text-amber-300{--tw-text-opacity:1;color:rgb(252 211 77 / var(--tw-text-opacity, 1))}.text-amber-300\/70{color:rgb(252 211 77 / 0.7)}.text-amber-300\/75{color:rgb(252 211 77 / 0.75)}.text-amber-300\/80{color:rgb(252 211 77 / 0.8)}.text-amber-400{--tw-text-opacity:1;color:rgb(251 191 36 / var(--tw-text-opacity, 1))}.text-emerald-400{--tw-text-opacity:1;color:rgb(52 211 153 / var(--tw-text-opacity, 1))}.text-sky-300{--tw-text-opacity:1;color:rgb(125 211 252 / var(--tw-text-opacity, 1))}.text-amber-50\/95{color:rgb(255 251 235 / 0.95)}.text-yellow-300{--tw-text-opacity:1;color:rgb(253 224 71 / var(--tw-text-opacity, 1))}.opacity-0{opacity:0}.shadow-2xl{--tw-shadow:0 25px 50px -12px rgb(0 0 0 / 0.25);--tw-shadow-colored:0 25px 50px -12px var(--tw-shadow-color);box-shadow:var(--tw-ring-offset-shadow, 0 0 #0000), var(--tw-ring-shadow, 0 0 #0000), var(--tw-shadow)}.shadow-lg{--tw-shadow:0 10px 15px -3px rgb(0 0 0 / 0.1), 0 4px 6px -4px rgb(0 0 0 / 0.1);--tw-shadow-colored:0 10px 15px -3px var(--tw-shadow-color), 0 4px 6px -4px var(--tw-shadow-color);box-shadow:var(--tw-ring-offset-shadow, 0 0 #0000), var(--tw-ring-shadow, 0 0 #0000), var(--tw-shadow)}.shadow-md{--tw-shadow:0 4px 6px -1px rgb(0 0 0 / 0.1), 0 2px 4px -2px rgb(0 0 0 / 0.1);--tw-shadow-colored:0 4px 6px -1px var(--tw-shadow-color), 0 2px 4px -2px var(--tw-shadow-color);box-shadow:var(--tw-ring-offset-shadow, 0 0 #0000), var(--tw-ring-shadow, 0 0 #0000), var(--tw-shadow)}.shadow-xl{--tw-shadow:0 20px 25px -5px rgb(0 0 0 / 0.1), 0 8px 10px -6px rgb(0 0 0 / 0.1);--tw-shadow-colored:0 20px 25px -5px var(--tw-shadow-color), 0 8px 10px -6px var(--tw-shadow-color);box-shadow:var(--tw-ring-offset-shadow, 0 0 #0000), var(--tw-ring-shadow, 0 0 #0000), var(--tw-shadow)}.drop-shadow{--tw-drop-shadow:drop-shadow(0 1px 2px rgb(0 0 0 / 0.1)) drop-shadow(0 1px 1px rgb(0 0 0 / 0.06));filter:var(--tw-blur) var(--tw-brightness) var(--tw-contrast) var(--tw-grayscale) var(--tw-hue-rotate) var(--tw-invert) var(--tw-saturate) var(--tw-sepia) var(--tw-drop-shadow)}.filter{filter:var(--tw-blur) var(--tw-brightness) var(--tw-contrast) var(--tw-grayscale) var(--tw-hue-rotate) var(--tw-invert) var(--tw-saturate) var(--tw-sepia) var(--tw-drop-shadow)}.backdrop-blur-\[3px\]{--tw-backdrop-blur:blur(3px);-webkit-backdrop-filter:var(--tw-backdrop-blur) var(--tw-backdrop-brightness) var(--tw-backdrop-contrast) var(--tw-backdrop-grayscale) var(--tw-backdrop-hue-rotate) var(--tw-backdrop-invert) var(--tw-backdrop-opacity) var(--tw-backdrop-saturate) var(--tw-backdrop-sepia);backdrop-filter:var(--tw-backdrop-blur) var(--tw-backdrop-brightness) var(--tw-backdrop-contrast) var(--tw-backdrop-grayscale) var(--tw-backdrop-hue-rotate) var(--tw-backdrop-invert) var(--tw-backdrop-opacity) var(--tw-backdrop-saturate) var(--tw-backdrop-sepia)}.backdrop-blur-sm{--tw-backdrop-blur:blur(4px);-webkit-backdrop-filter:var(--tw-backdrop-blur) var(--tw-backdrop-brightness) var(--tw-backdrop-contrast) var(--tw-backdrop-grayscale) var(--tw-backdrop-hue-rotate) var(--tw-backdrop-invert) var(--tw-backdrop-opacity) var(--tw-backdrop-saturate) var(--tw-backdrop-sepia);backdrop-filter:var(--tw-backdrop-blur) var(--tw-backdrop-brightness) var(--tw-backdrop-contrast) var(--tw-backdrop-grayscale) var(--tw-backdrop-hue-rotate) var(--tw-backdrop-invert) var(--tw-backdrop-opacity) var(--tw-backdrop-saturate) var(--tw-backdrop-sepia)}.backdrop-filter{-webkit-backdrop-filter:var(--tw-backdrop-blur) var(--tw-backdrop-brightness) var(--tw-backdrop-contrast) var(--tw-backdrop-grayscale) var(--tw-backdrop-hue-rotate) var(--tw-backdrop-invert) var(--tw-backdrop-opacity) var(--tw-backdrop-saturate) var(--tw-backdrop-sepia);backdrop-filter:var(--tw-backdrop-blur) var(--tw-backdrop-brightness) var(--tw-backdrop-contrast) var(--tw-backdrop-grayscale) var(--tw-backdrop-hue-rotate) var(--tw-backdrop-invert) var(--tw-backdrop-opacity) var(--tw-backdrop-saturate) var(--tw-backdrop-sepia)}.transition{transition-property:color, background-color, border-color, fill, stroke, opacity, box-shadow, transform, filter, -webkit-text-decoration-color, -webkit-backdrop-filter;transition-property:color, background-color, border-color, text-decoration-color, fill, stroke, opacity, box-shadow, transform, filter, backdrop-filter;transition-property:color, background-color, border-color, text-decoration-color, fill, stroke, opacity, box-shadow, transform, filter, backdrop-filter, -webkit-text-decoration-color, -webkit-backdrop-filter;transition-timing-function:cubic-bezier(0.4, 0, 0.2, 1);transition-duration:150ms}.transition-all{transition-property:all;transition-timing-function:cubic-bezier(0.4, 0, 0.2, 1);transition-duration:150ms}.transition-opacity{transition-property:opacity;transition-timing-function:cubic-bezier(0.4, 0, 0.2, 1);transition-duration:150ms}.duration-100{transition-duration:100ms}.duration-300{transition-duration:300ms}.hover\:border-amber-400:hover{--tw-border-opacity:1;border-color:rgb(251 191 36 / var(--tw-border-opacity, 1))}.hover\:bg-amber-500\/25:hover{background-color:rgb(245 158 11 / 0.25)}.hover\:bg-amber-500\/30:hover{background-color:rgb(245 158 11 / 0.3)}.hover\:text-amber-100:hover{--tw-text-opacity:1;color:rgb(254 243 199 / var(--tw-text-opacity, 1))}.focus\:border-amber-400:focus{--tw-border-opacity:1;border-color:rgb(251 191 36 / var(--tw-border-opacity, 1))}.focus\:outline-none:focus{outline:2px solid transparent;outline-offset:2px}@media (min-width: 640px){.sm\:h-\[260px\]{height:260px}.sm\:gap-3{gap:0.75rem}.sm\:gap-6{gap:1.5rem}.sm\:p-3{padding:0.75rem}.sm\:text-2xl{font-size:1.5rem;line-height:2rem}.sm\:text-base{font-size:1rem;line-height:1.5rem}.sm\:text-lg{font-size:1.125rem;line-height:1.75rem}.sm\:text-sm{font-size:0.875rem;line-height:1.25rem}.sm\:text-xl{font-size:1.25rem;line-height:1.75rem}.sm\:text-\[10px\]{font-size:10px}.sm\:text-\[9px\]{font-size:9px}}
+</style>
+</head>
+<body class="flex flex-col items-center justify-between p-2 sm:p-3">
+
+    <!-- 頂部導覽與設定列 -->
+    <header class="w-full max-w-[1440px] flex flex-col gap-2 mb-2">
+        <div class="flex flex-wrap items-center justify-between gap-2 bg-[#261b15]/92 border border-amber-500/20 rounded-2xl px-3.5 py-2 shadow-lg">
+            <!-- 品牌標題 -->
+            <div class="flex items-center gap-2.5">
+                <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-amber-400 to-orange-600 flex items-center justify-center shadow-md text-xl" aria-hidden="true">
+                    🪵
+                </div>
+                <div>
+                    <h1 class="text-base sm:text-lg font-black tracking-wide text-amber-100 leading-tight">
+                        木韻馬林巴 <span class="text-xs font-bold text-amber-400 align-middle ml-1">4.3 八度 52 鍵</span>
+                    </h1>
+                    <p class="text-[11px] text-amber-300/70 leading-tight">Concert Marimba A2 – C7（含完整半音雙排琴鍵）</p>
+                </div>
+            </div>
+
+            <!-- 模式切換器 -->
+            <div class="flex items-center bg-[#160f0c] p-1 rounded-xl border border-amber-500/20">
+                <button id="btnModeRhythm" class="mode-tab active-tab px-3 py-1.5 rounded-lg text-xs sm:text-sm font-bold transition-all cursor-pointer">
+                    🎵 節奏挑戰
+                </button>
+                <button id="btnModeFree" class="mode-tab px-3 py-1.5 rounded-lg text-xs sm:text-sm font-bold text-amber-200/80 hover:text-amber-100 transition-all cursor-pointer">
+                    🎹 自由演奏
+                </button>
+            </div>
+
+            <!-- 視覺與音效開關 -->
+            <div class="flex flex-wrap items-center gap-1.5">
+                <button id="btnStyleToggle" class="px-2.5 py-1.5 rounded-xl bg-[#160f0c] border border-amber-500/25 text-xs font-bold text-amber-200 hover:border-amber-400 transition cursor-pointer" title="切換經典紅木 / 彩虹音階配色">
+                    🪵 經典紅木
+                </button>
+                <button id="btnFitToggle" class="px-2.5 py-1.5 rounded-xl bg-[#160f0c] border border-amber-500/25 text-xs font-bold text-amber-200 hover:border-amber-400 transition cursor-pointer" title="切換寬鍵舒適捲動 / 全景 52 鍵同屏">
+                    🔍 寬鍵捲動
+                </button>
+                <button id="btnToggleKeys" class="px-2.5 py-1.5 rounded-xl bg-[#160f0c] border border-amber-500/25 text-xs font-bold text-amber-200 hover:border-amber-400 transition cursor-pointer" title="顯示或隱藏電腦鍵盤按鍵提示">
+                    ⌨️ 提示: 開
+                </button>
+                <button id="btnMute" class="px-2.5 py-1.5 rounded-xl bg-[#160f0c] border border-amber-500/25 text-xs font-bold text-amber-200 hover:border-amber-400 transition cursor-pointer" title="靜音 / 開啟音效">
+                    🔊 音效
+                </button>
+            </div>
+        </div>
+
+        <!-- 節奏模式計分板與曲目選擇列 -->
+        <div id="rhythmHud" class="flex flex-wrap items-center justify-between gap-2 bg-[#261b15]/88 border border-amber-500/15 rounded-2xl px-3.5 py-2 shadow-md">
+            <div class="flex items-center gap-2 flex-wrap">
+                <label for="songSelect" class="text-xs font-bold text-amber-300/80">曲目：</label>
+                <select id="songSelect" class="bg-[#160f0c] text-amber-100 text-xs sm:text-sm font-bold rounded-xl px-3 py-1.5 border border-amber-500/30 focus:outline-none focus:border-amber-400 cursor-pointer">
+                    <option value="canon_c">🎵 C大調卡農（原譜・馬林巴版）</option>
+                </select>
+                <select id="speedSelect" class="bg-[#160f0c] text-amber-200 text-xs font-bold rounded-xl px-2.5 py-1.5 border border-amber-500/25 focus:outline-none cursor-pointer" title="演奏速度">
+                    <option value="0.75">0.75x 慢速</option>
+                    <option value="1" selected>1.0x 標準</option>
+                    <option value="1.25">1.25x 挑戰</option>
+                </select>
+            </div>
+
+            <!-- 即時分數、連擊與準確率 -->
+            <div class="flex items-center gap-4 sm:gap-6 ml-auto">
+                <div class="text-center">
+                    <div class="text-[10px] uppercase tracking-wider text-amber-300/70 font-bold">分數</div>
+                    <div id="scoreDisplay" class="text-base sm:text-xl font-black text-amber-400 tabular-nums leading-none">0</div>
+                </div>
+                <div class="text-center">
+                    <div class="text-[10px] uppercase tracking-wider text-amber-300/70 font-bold">連擊</div>
+                    <div id="comboDisplay" class="text-base sm:text-xl font-black text-emerald-400 tabular-nums leading-none">0</div>
+                </div>
+                <div class="text-center">
+                    <div class="text-[10px] uppercase tracking-wider text-amber-300/70 font-bold">準確率</div>
+                    <div id="accDisplay" class="text-base sm:text-xl font-black text-sky-300 tabular-nums leading-none">100%</div>
+                </div>
+            </div>
+        </div>
+
+        <!-- 自由演奏與鍵盤移調控制列 -->
+        <div id="freePlayHud" class="hidden flex-wrap items-center justify-between gap-2 bg-[#261b15]/88 border border-amber-500/15 rounded-2xl px-3.5 py-2 shadow-md">
+            <div class="text-xs sm:text-sm text-amber-200/90 flex items-center gap-2 flex-wrap">
+                <span>✨</span>
+                <span>支援上下雙排滑音與多指和弦；電腦鍵盤下排 <strong class="text-amber-400">A S D F G H J K L ;</strong>、上排半音 <strong class="text-amber-400">W E T Y U O P</strong>，按 <strong class="text-amber-400">[ / ]</strong> 切換八度。</span>
+            </div>
+            <div id="lastNoteBadge" class="px-3 py-1 rounded-full bg-amber-500/20 border border-amber-400/35 text-xs font-bold text-amber-300 shrink-0">
+                等待演奏...
+            </div>
+        </div>
+
+        <!-- 音域快速定位與鍵盤八度移調列 -->
+        <div class="flex flex-wrap items-center justify-between gap-2 bg-[#1e140f]/90 border border-amber-500/15 rounded-xl px-3 py-1.5 text-xs">
+            <div class="flex items-center gap-1.5 flex-wrap">
+                <span class="text-amber-300/75 font-bold">快速捲動音域：</span>
+                <button data-scroll="0" class="scroll-jump-btn px-2.5 py-1 rounded-lg bg-[#2e2018] hover:bg-amber-500/25 text-amber-100 border border-amber-500/20 font-bold cursor-pointer transition">低音 A2–B3</button>
+                <button data-scroll="0.38" class="scroll-jump-btn px-2.5 py-1 rounded-lg bg-[#2e2018] hover:bg-amber-500/25 text-amber-100 border border-amber-500/20 font-bold cursor-pointer transition">中音 C4–E5 (中央C)</button>
+                <button data-scroll="1" class="scroll-jump-btn px-2.5 py-1 rounded-lg bg-[#2e2018] hover:bg-amber-500/25 text-amber-100 border border-amber-500/20 font-bold cursor-pointer transition">高音 F5–C7</button>
+            </div>
+            <div class="flex items-center gap-1.5 ml-auto">
+                <span class="text-amber-300/75 font-bold">鍵盤八度：</span>
+                <button id="btnOctDown" class="px-2 py-0.5 rounded-lg bg-[#2e2018] hover:bg-amber-500/30 border border-amber-500/25 font-black text-amber-200 cursor-pointer">◀ [</button>
+                <span id="octaveIndicator" class="px-2.5 py-0.5 rounded-lg bg-amber-500/20 border border-amber-400/40 font-black text-amber-300 min-w-[78px] text-center">C4 – F5</span>
+                <button id="btnOctUp" class="px-2 py-0.5 rounded-lg bg-[#2e2018] hover:bg-amber-500/30 border border-amber-500/25 font-black text-amber-200 cursor-pointer">] ▶</button>
+            </div>
+        </div>
+    </header>
+
+    <!-- 主遊戲舞台：可捲動且完全對齊的 Canvas 落鍵軌道 + 52 鍵雙排馬林巴琴 -->
+    <main class="w-full max-w-[1440px] stage-container rounded-3xl overflow-hidden flex flex-col relative">
+        <!-- 曲目進度條（固定於舞台頂部） -->
+        <div id="progressBarWrap" class="absolute top-0 left-0 right-0 h-1.5 bg-black/50 z-30 pointer-events-none">
+            <div id="progressBar" class="h-full w-0 bg-gradient-to-r from-amber-500 via-yellow-400 to-emerald-400 transition-all duration-100"></div>
+        </div>
+
+        <!-- 啟動 / 暫停遮罩（置中覆蓋於舞台上方，不隨捲軸偏移） -->
+        <div id="startOverlay" class="absolute inset-x-0 top-0 h-[220px] sm:h-[260px] bg-[#140d0a]/78 backdrop-blur-[3px] flex flex-col items-center justify-center p-4 text-center z-20">
+            <div class="animate-pop flex flex-col items-center max-w-lg">
+                <div class="text-4xl mb-1.5">🥁</div>
+                <h2 id="overlayTitle" class="text-lg sm:text-2xl font-black text-amber-100 mb-1">4.3 八度音樂會馬林巴琴</h2>
+                <p id="overlayDesc" class="text-xs sm:text-sm text-amber-200/80 mb-3.5 leading-relaxed">
+                    完整收錄 A2 至 C7 共 52 根雙排木鍵！當發光琴槌球落到金色敲擊線時，敲擊對應自然音或上排半音木鍵即可得分。
+                </p>
+                <button id="btnOverlayStart" class="game-btn px-7 py-2.5 rounded-2xl text-sm sm:text-base cursor-pointer">
+                    ▶ 開始演奏
+                </button>
+            </div>
+        </div>
+
+        <!-- 同步捲動區：上方落鍵 Canvas 與下方 52 鍵雙排琴架永遠像素級對齊 -->
+        <div id="stageScroll" class="stage-scroll w-full">
+            <div id="stageInner" class="stage-inner">
+                <!-- 落鍵軌道與粒子視覺畫布 -->
+                <div id="canvasWrapper" class="relative w-full h-[220px] sm:h-[260px] overflow-hidden">
+                    <canvas id="gameCanvas"></canvas>
+                </div>
+
+                <!-- 完整 4.3 八度雙排馬林巴琴本體 -->
+                <section class="marimba-frame w-full" aria-label="4.3 八度馬林巴琴鍵盤">
+                    <!-- 支撐琴架的橫桿 -->
+                    <div class="marimba-rail" style="top: 22%;"></div>
+                    <div class="marimba-rail" style="top: 44%;"></div>
+                    <div class="marimba-rail" style="top: 63%;"></div>
+                    <div class="marimba-rail" style="top: 84%;"></div>
+
+                    <!-- 上排：21 根升／降記號半音琴鍵 -->
+                    <div id="accidentalRow" class="accidental-row"></div>
+
+                    <!-- 下排：31 根自然音琴鍵 (A2 ~ C7) -->
+                    <div id="naturalRow" class="natural-row"></div>
+                </section>
+            </div>
+        </div>
+    </main>
+
+    <!-- 底部控制列（位於遊戲畫布之外） -->
+    <footer class="w-full max-w-[1440px] flex flex-wrap items-center justify-center gap-2.5 sm:gap-3 mt-3 mb-1">
+        <button id="btnPlayPause" class="game-btn px-5 py-2.5 rounded-2xl text-xs sm:text-sm cursor-pointer min-w-[112px]">
+            ▶ 開始遊戲
+        </button>
+        <button id="btnRestart" class="game-btn-secondary px-4 py-2.5 rounded-2xl text-xs sm:text-sm cursor-pointer">
+            🔄 重新開始
+        </button>
+        <button id="btnAutoDemo" class="game-btn-secondary px-4 py-2.5 rounded-2xl text-xs sm:text-sm cursor-pointer">
+            🤖 自動示範: 關
+        </button>
+    </footer>
+
+    <!-- 曲目完成結算彈窗（取代 alert） -->
+    <div id="resultModal" class="fixed inset-0 bg-black/75 backdrop-blur-sm hidden items-center justify-center p-4 z-50">
+        <div class="animate-pop bg-gradient-to-b from-[#2f2018] to-[#1e140f] border-2 border-amber-400/40 rounded-3xl max-w-sm w-full p-6 text-center shadow-2xl">
+            <div id="resultStars" class="text-4xl mb-2 tracking-widest">⭐⭐⭐</div>
+            <h3 class="text-2xl font-black text-amber-100 mb-1">演奏完成！</h3>
+            <p id="resultSongName" class="text-sm font-bold text-amber-400 mb-4">C大調卡農（原譜・馬林巴版）</p>
+
+            <div class="grid grid-cols-2 gap-2.5 mb-5">
+                <div class="bg-[#160f0c] rounded-2xl p-3 border border-amber-500/15">
+                    <div class="text-[11px] text-amber-300/70 font-bold">最終分數</div>
+                    <div id="resScore" class="text-xl font-black text-amber-400">0</div>
+                </div>
+                <div class="bg-[#160f0c] rounded-2xl p-3 border border-amber-500/15">
+                    <div class="text-[11px] text-amber-300/70 font-bold">最高連擊</div>
+                    <div id="resCombo" class="text-xl font-black text-emerald-400">0</div>
+                </div>
+                <div class="bg-[#160f0c] rounded-2xl p-3 border border-amber-500/15">
+                    <div class="text-[11px] text-amber-300/70 font-bold">準確率</div>
+                    <div id="resAcc" class="text-xl font-black text-sky-300">100%</div>
+                </div>
+                <div class="bg-[#160f0c] rounded-2xl p-3 border border-amber-500/15">
+                    <div class="text-[11px] text-amber-300/70 font-bold">Perfect / Good / Miss</div>
+                    <div id="resBreakdown" class="text-sm font-black text-amber-100 mt-1">0 / 0 / 0</div>
+                </div>
+            </div>
+
+            <div class="flex gap-3 justify-center">
+                <button id="btnModalReplay" class="game-btn flex-1 py-2.5 rounded-2xl text-sm cursor-pointer">
+                    🔄 再玩一次
+                </button>
+                <button id="btnModalNext" class="game-btn-secondary flex-1 py-2.5 rounded-2xl text-sm cursor-pointer">
+                    ⏭ 下一首
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- 輕量級通知吐司 -->
+    <div id="toastBox" class="fixed bottom-5 left-1/2 -translate-x-1/2 bg-[#2b1d15] border border-amber-400/50 text-amber-100 text-xs sm:text-sm font-bold px-4 py-2 rounded-full shadow-xl opacity-0 pointer-events-none transition-opacity duration-300 z-50">
+        提示訊息
+    </div>
+
+    <script>
+        /**
+         * ============================================================================
+         * 木韻馬林巴琴音樂遊戲 — 4.3 八度完整音樂會馬林巴版 (A2 – C7, 52 鍵)
+         * ----------------------------------------------------------------------------
+         * 架構說明：
+         * 1. FULL_MARIMBA_KEYS：動態生成 MIDI 45 (A2) 到 MIDI 96 (C7) 共 52 根半音階琴鍵，
+         *    包含 31 根自然音（下排）與 21 根變化音（上排），完整重現左長右短的幾何比例。
+         * 2. SONGS：使用標準音名（例如 'C4', 'F#4', 'D#5'）編寫譜面，完整支援半音與跨八度。
+         * 3. MarimbaAudio：Tone.js 雙層合成，依據低音到高音自動調整木槌泛音與溫暖共鳴。
+         * 4. 動態軌道對齊：量測每根上下排木鍵在舞台中的精確水平中心，落鍵與波紋零誤差對齊。
+         * ============================================================================
+         */
+
+        const PITCH_NAMES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
+        const SOLFEGE_NAMES = ['Do', 'Do#', 'Re', 'Re#', 'Mi', 'Fa', 'Fa#', 'Sol', 'Sol#', 'La', 'La#', 'Si'];
+
+        // 每個音級對應的發光球體／彩虹模式配色
+        const PITCH_COLORS = [
+            { orb: '#f87171', top: '#b94a3e', mid: '#8e2d25', bot: '#5c1914', glow: 'rgba(248, 113, 113, 0.9)' }, // C
+            { orb: '#fb7185', top: '#7f2b38', mid: '#591a24', bot: '#380e14', glow: 'rgba(251, 113, 133, 0.9)' }, // C#
+            { orb: '#fb923c', top: '#c76038', mid: '#9a3e1f', bot: '#66240f', glow: 'rgba(251, 146, 60, 0.9)' },  // D
+            { orb: '#fdba74', top: '#874725', mid: '#613016', bot: '#3d1c0a', glow: 'rgba(253, 186, 116, 0.9)' }, // D#
+            { orb: '#fbbf24', top: '#cc7b32', mid: '#9e5619', bot: '#69350b', glow: 'rgba(251, 191, 36, 0.9)' },  // E
+            { orb: '#a3e635', top: '#8b8e30', mid: '#64661a', bot: '#40420c', glow: 'rgba(163, 230, 53, 0.9)' },  // F
+            { orb: '#4ade80', top: '#2f6e49', mid: '#1f4d32', bot: '#12301e', glow: 'rgba(74, 222, 128, 0.9)' },  // F#
+            { orb: '#34d399', top: '#438a5e', mid: '#2a6140', bot: '#183b26', glow: 'rgba(52, 211, 153, 0.9)' },  // G
+            { orb: '#2dd4bf', top: '#256b6e', mid: '#17494c', bot: '#0c2c2e', glow: 'rgba(45, 212, 191, 0.9)' },  // G#
+            { orb: '#38bdf8', top: '#3c7a96', mid: '#255269', bot: '#143242', glow: 'rgba(56, 189, 248, 0.9)' },  // A
+            { orb: '#818cf8', top: '#454985', mid: '#2d305e', bot: '#1b1d3d', glow: 'rgba(129, 140, 248, 0.9)' }, // A#
+            { orb: '#c084fc', top: '#7852a3', mid: '#543578', bot: '#341e4d', glow: 'rgba(192, 132, 252, 0.9)' }  // B
+        ];
+
+        // 經典宏都拉斯紅木配色（自然音較暖亮、半音較深沉）
+        const ROSEWOOD_NATURAL = { top: '#9c4a32', mid: '#702d1d', bot: '#45180e' };
+        const ROSEWOOD_SHARP   = { top: '#59271d', mid: '#3a1610', bot: '#210b08' };
+
+        // 1. 建立完整的 4.3 八度馬林巴琴（A2 = MIDI 45 到 C7 = MIDI 96，共 52 鍵）
+        const START_MIDI = 45; // A2
+        const END_MIDI = 96;   // C7
+        const FULL_MARIMBA_KEYS = [];
+        const NOTE_NAME_TO_INDEX = {};
+
+        let naturalCounter = 0;
+        for (let midi = START_MIDI; midi <= END_MIDI; midi++) {
+            const pc = midi % 12;
+            const octave = Math.floor(midi / 12) - 1;
+            const pitchName = PITCH_NAMES[pc];
+            const isSharp = pitchName.includes('#');
+            const note = `${pitchName}${octave}`;
+            const solfege = SOLFEGE_NAMES[pc];
+
+            // 由低音到高音的進度比例 (0.0 = A2 最長, 1.0 = C7 最短)
+            const ratio = (midi - START_MIDI) / (END_MIDI - START_MIDI);
+            const lengthPct = isSharp
+                ? Math.round(98 - ratio * 42) // 上排半音鍵高度比例 98% -> 56%
+                : Math.round(98 - ratio * 44); // 下排自然音高度比例 98% -> 54%
+
+            const keyObj = {
+                index: FULL_MARIMBA_KEYS.length,
+                midi,
+                note,
+                pitchName,
+                octave,
+                solfege,
+                isSharp,
+                ratio,
+                lengthPct,
+                // 若為自然音，記錄其欄位索引；若為半音，記錄它夾在哪兩個自然音之間
+                naturalCol: isSharp ? naturalCounter : naturalCounter,
+                color: PITCH_COLORS[pc]
+            };
+
+            if (!isSharp) {
+                naturalCounter++;
+            }
+
+            NOTE_NAME_TO_INDEX[note] = keyObj.index;
+            FULL_MARIMBA_KEYS.push(keyObj);
+        }
+        const TOTAL_NATURALS = naturalCounter; // 31 根自然音木鍵
+
+        // 電腦鍵盤對映表（相對於當前移調基準八度 C，涵蓋 1.5 個八度的自然音 + 半音）
+        const QWERTY_OFFSETS = [
+            { key: 'a', label: 'A', semitone: 0 },  // C
+            { key: 'w', label: 'W', semitone: 1 },  // C#
+            { key: 's', label: 'S', semitone: 2 },  // D
+            { key: 'e', label: 'E', semitone: 3 },  // D#
+            { key: 'd', label: 'D', semitone: 4 },  // E
+            { key: 'f', label: 'F', semitone: 5 },  // F
+            { key: 't', label: 'T', semitone: 6 },  // F#
+            { key: 'g', label: 'G', semitone: 7 },  // G
+            { key: 'y', label: 'Y', semitone: 8 },  // G#
+            { key: 'h', label: 'H', semitone: 9 },  // A
+            { key: 'u', label: 'U', semitone: 10 }, // A#
+            { key: 'j', label: 'J', semitone: 11 }, // B
+            { key: 'k', label: 'K', semitone: 12 }, // C+1
+            { key: 'o', label: 'O', semitone: 13 }, // C#+1
+            { key: 'l', label: 'L', semitone: 14 }, // D+1
+            { key: 'p', label: 'P', semitone: 15 }, // D#+1
+            { key: ';', label: ';', semitone: 16 }, // E+1
+            { key: "'", label: "'", semitone: 17 }  // F+1
+        ];
+
+        // 2. 曲目資料庫（使用標準音名，完整支援上下排半音與跨八度）
+        const SONGS = {
+            canon_c: {
+                id: 'canon_c',
+                title: 'C大調卡農（原譜・馬林巴版）',
+                bpm: 55,
+                focusOctave: 4,
+                notes: [["C3", 0.0], ["G3", 1.0], ["A2", 2.0], ["E3", 3.0], ["F3", 4.0], ["C3", 5.0], ["F3", 6.0], ["G3", 7.0], ["C3", 8.0], ["E5", 8.0], ["G3", 9.0], ["D5", 9.0], ["A2", 10.0], ["C5", 10.0], ["E3", 11.0], ["B4", 11.0], ["F3", 12.0], ["A4", 12.0], ["C3", 13.0], ["G4", 13.0], ["F3", 14.0], ["A4", 14.0], ["G3", 15.0], ["B4", 15.0], ["C3", 16.0], ["C5", 16.0], ["E5", 16.0], ["G3", 17.0], ["B4", 17.0], ["D5", 17.0], ["A2", 18.0], ["A4", 18.0], ["C5", 18.0], ["E3", 19.0], ["G4", 19.0], ["B4", 19.0], ["F3", 20.0], ["F4", 20.0], ["A4", 20.0], ["C3", 21.0], ["E4", 21.0], ["G4", 21.0], ["F3", 22.0], ["F4", 22.0], ["A4", 22.0], ["G3", 23.0], ["D4", 23.0], ["B4", 23.0], ["C3", 24.0], ["C4", 24.0], ["C5", 24.0], ["E5", 24.0], ["E4", 24.5], ["G3", 25.0], ["G4", 25.0], ["B4", 25.0], ["D5", 25.0], ["F4", 25.5], ["A2", 26.0], ["E4", 26.0], ["A4", 26.0], ["C5", 26.0], ["C4", 26.5], ["E3", 27.0], ["E4", 27.0], ["G4", 27.0], ["B4", 27.0], ["D4", 27.5], ["F3", 28.0], ["C4", 28.0], ["F4", 28.0], ["A4", 28.0], ["A3", 28.5], ["C3", 29.0], ["C4", 29.0], ["E4", 29.0], ["G4", 29.0], ["G4", 29.5], ["F3", 30.0], ["F4", 30.0], ["A4", 30.0], ["A4", 30.5], ["G3", 31.0], ["D4", 31.0], ["G4", 31.0], ["B4", 31.0], ["F4", 31.5], ["C3", 32.0], ["C4", 32.0], ["E4", 32.0], ["C5", 32.0], ["C4", 32.5], ["E4", 32.5], ["G3", 33.0], ["D4", 33.0], ["G4", 33.0], ["B4", 33.0], ["F4", 33.5], ["B4", 33.5], ["A2", 34.0], ["E4", 34.0], ["A4", 34.0], ["C5", 34.0], ["C4", 34.5], ["E5", 34.5], ["E3", 35.0], ["E4", 35.0], ["G4", 35.0], ["G5", 35.0], ["D4", 35.5], ["G4", 35.5], ["F3", 36.0], ["C4", 36.0], ["F4", 36.0], ["A4", 36.0], ["A3", 36.5], ["F4", 36.5], ["C3", 37.0], ["C4", 37.0], ["E4", 37.0], ["G4", 37.0], ["E4", 37.5], ["G4", 37.5], ["F3", 38.0], ["C4", 38.0], ["F4", 38.0], ["A4", 38.5], ["C5", 38.5], ["G3", 39.0], ["D4", 39.0], ["G4", 39.0], ["C5", 39.0], ["F4", 39.5], ["B4", 39.75], ["C3", 40.0], ["C4", 40.0], ["E4", 40.0], ["C5", 40.0], ["B4", 40.25], ["C4", 40.5], ["E4", 40.5], ["C5", 40.5], ["C4", 40.75], ["G3", 41.0], ["B3", 41.0], ["D4", 41.0], ["G4", 41.0], ["G4", 41.25], ["D4", 41.5], ["F4", 41.5], ["B4", 41.5], ["E4", 41.75], ["A2", 42.0], ["C4", 42.0], ["E4", 42.0], ["C5", 42.0], ["C5", 42.25], ["C4", 42.5], ["B4", 42.5], ["E5", 42.5], ["A4", 42.75], ["E3", 43.0], ["E4", 43.0], ["B4", 43.0], ["G5", 43.0], ["E5", 43.25], ["D4", 43.5], ["G4", 43.5], ["G5", 43.5], ["A5", 43.75], ["F3", 44.0], ["C4", 44.0], ["A4", 44.0], ["F5", 44.0], ["E5", 44.25], ["A3", 44.5], ["F4", 44.5], ["D5", 44.5], ["F5", 44.75], ["C3", 45.0], ["C4", 45.0], ["G4", 45.0], ["E5", 45.0], ["D5", 45.25], ["E4", 45.5], ["G4", 45.5], ["C5", 45.5], ["B4", 45.75], ["F3", 46.0], ["C4", 46.0], ["F4", 46.0], ["A4", 46.0], ["G4", 46.25], ["F4", 46.5], ["A4", 46.5], ["C5", 46.5], ["E4", 46.75], ["G3", 47.0], ["D4", 47.0], ["G4", 47.0], ["C5", 47.0], ["F4", 47.25], ["E4", 47.5], ["F4", 47.5], ["D4", 47.75], ["B4", 47.75], ["C3", 48.0], ["C4", 48.0], ["E4", 48.0], ["C5", 48.0], ["D4", 48.25], ["B4", 48.25], ["C4", 48.5], ["E4", 48.5], ["C5", 48.5], ["C4", 48.75], ["F4", 48.75], ["G3", 49.0], ["B3", 49.0], ["D4", 49.0], ["G4", 49.0], ["D4", 49.25], ["G4", 49.25], ["D4", 49.5], ["G4", 49.5], ["B4", 49.5], ["E4", 49.75], ["F4", 49.75], ["A2", 50.0], ["C4", 50.0], ["E4", 50.0], ["C5", 50.0], ["A4", 50.25], ["C5", 50.25], ["G4", 50.5], ["B4", 50.5], ["E5", 50.5], ["F4", 50.75], ["A4", 50.75], ["E3", 51.0], ["G4", 51.0], ["B4", 51.0], ["G5", 51.0], ["F4", 51.25], ["E5", 51.25], ["E4", 51.5], ["G4", 51.5], ["G5", 51.5], ["D4", 51.75], ["A5", 51.75], ["F3", 52.0], ["C4", 52.0], ["A4", 52.0], ["F5", 52.0], ["A3", 52.25], ["E5", 52.25], ["F4", 52.5], ["A4", 52.5], ["D5", 52.5], ["B4", 52.75], ["F5", 52.75], ["C3", 53.0], ["G4", 53.0], ["C5", 53.0], ["E5", 53.0], ["B4", 53.25], ["D5", 53.25], ["E4", 53.5], ["A4", 53.5], ["C5", 53.5], ["G4", 53.75], ["B4", 53.75], ["F3", 54.0], ["C4", 54.0], ["F4", 54.0], ["A4", 54.0], ["E4", 54.25], ["G4", 54.25], ["D4", 54.5], ["F4", 54.5], ["C5", 54.5], ["E4", 54.75], ["A4", 54.75], ["G3", 55.0], ["D4", 55.0], ["G4", 55.0], ["C5", 55.0], ["F4", 55.25], ["A4", 55.25], ["E4", 55.5], ["G4", 55.5], ["D4", 55.75], ["F4", 55.75], ["B4", 55.75], ["C3", 56.0], ["C4", 56.0], ["E4", 56.0], ["C5", 56.0], ["D4", 56.25], ["B4", 56.25], ["E4", 56.5], ["C5", 56.5], ["E5", 56.5], ["C4", 56.75], ["F4", 56.75], ["G3", 57.0], ["B3", 57.0], ["G4", 57.0], ["D5", 57.0], ["D4", 57.25], ["G4", 57.25], ["D4", 57.5], ["G4", 57.5], ["E4", 57.75], ["F4", 57.75], ["A2", 58.0], ["C4", 58.0], ["E4", 58.0], ["A4", 58.25], ["C5", 58.25], ["G4", 58.5], ["B4", 58.5], ["C5", 58.5], ["F4", 58.75], ["A4", 58.75], ["E3", 59.0], ["G4", 59.0], ["B4", 59.0], ["E5", 59.0], ["F4", 59.25], ["E5", 59.25], ["E4", 59.5], ["G5", 59.5], ["D4", 59.75], ["A5", 59.75], ["F3", 60.0], ["C4", 60.0], ["F5", 60.0], ["A5", 60.0], ["A3", 60.25], ["E5", 60.25], ["A4", 60.5], ["D5", 60.5], ["B4", 60.75], ["F5", 60.75], ["C3", 61.0], ["C5", 61.0], ["E5", 61.0], ["G5", 61.0], ["B4", 61.25], ["D5", 61.25], ["A4", 61.5], ["C5", 61.5], ["G4", 61.75], ["B4", 61.75], ["F3", 62.0], ["F4", 62.0], ["A4", 62.0], ["A5", 62.0], ["E4", 62.25], ["G4", 62.25], ["D4", 62.5], ["F4", 62.5], ["E4", 62.75], ["A4", 62.75], ["G3", 63.0], ["D4", 63.0], ["G4", 63.0], ["B5", 63.0], ["F4", 63.25], ["A4", 63.25], ["E4", 63.5], ["G4", 63.5], ["D4", 63.75], ["F4", 63.75], ["C3", 64.0], ["C4", 64.0], ["E4", 64.0], ["C6", 64.0], ["D4", 64.25], ["E4", 64.5], ["C5", 64.5], ["E5", 64.5], ["F4", 64.75], ["G3", 65.0], ["G4", 65.0], ["B4", 65.0], ["D5", 65.0], ["D4", 65.25], ["G4", 65.5], ["F4", 65.75], ["A2", 66.0], ["E4", 66.0], ["A4", 66.25], ["G4", 66.5], ["A4", 66.5], ["C5", 66.5], ["F4", 66.75], ["E3", 67.0], ["G4", 67.0], ["C5", 67.0], ["E5", 67.0], ["F4", 67.25], ["E4", 67.5], ["D4", 67.75], ["F3", 68.0], ["C4", 68.0], ["C5", 68.0], ["A5", 68.0], ["A3", 68.25], ["A4", 68.5], ["B4", 68.75], ["C3", 69.0], ["C5", 69.0], ["G5", 69.0], ["B4", 69.25], ["A4", 69.5], ["G4", 69.75], ["F3", 70.0], ["F4", 70.0], ["C5", 70.0], ["A5", 70.0], ["E4", 70.25], ["D4", 70.5], ["F5", 70.5], ["A4", 70.75], ["G3", 71.0], ["G4", 71.0], ["D5", 71.0], ["B5", 71.0], ["A4", 71.25], ["G4", 71.5], ["G5", 71.5], ["F4", 71.75], ["C3", 72.0], ["E4", 72.0], ["G5", 72.0], ["C6", 72.0], ["E5", 72.25], ["F5", 72.375], ["C5", 72.5], ["E5", 72.5], ["G5", 72.5], ["E5", 72.75], ["F5", 72.875], ["G3", 73.0], ["B4", 73.0], ["D5", 73.0], ["G5", 73.0], ["G4", 73.125], ["A4", 73.25], ["B4", 73.375], ["C5", 73.5], ["D5", 73.625], ["E5", 73.75], ["F5", 73.875], ["A2", 74.0], ["E5", 74.0], ["C5", 74.25], ["D5", 74.375], ["A4", 74.5], ["C5", 74.5], ["E5", 74.5], ["E4", 74.75], ["F4", 74.875], ["E3", 75.0], ["G4", 75.0], ["C5", 75.0], ["E5", 75.0], ["A4", 75.125], ["G4", 75.25], ["F4", 75.375], ["G4", 75.5], ["E4", 75.625], ["F4", 75.75], ["G4", 75.875], ["F3", 76.0], ["F4", 76.0], ["C5", 76.0], ["A5", 76.0], ["A4", 76.25], ["G4", 76.375], ["F4", 76.5], ["E4", 76.75], ["D4", 76.875], ["C3", 77.0], ["E4", 77.0], ["G5", 77.0], ["D4", 77.125], ["C4", 77.25], ["D4", 77.375], ["E4", 77.5], ["F4", 77.625], ["G4", 77.75], ["A4", 77.875], ["F3", 78.0], ["F4", 78.0], ["C5", 78.0], ["A5", 78.0], ["A4", 78.25], ["G4", 78.375], ["A4", 78.5], ["F5", 78.5], ["B4", 78.75], ["C5", 78.875], ["G3", 79.0], ["G4", 79.0], ["D5", 79.0], ["B5", 79.0], ["A4", 79.125], ["B4", 79.25], ["C5", 79.375], ["D5", 79.5], ["G5", 79.5], ["E5", 79.625], ["F5", 79.75], ["G5", 79.875], ["C3", 80.0], ["E5", 80.0], ["G5", 80.0], ["C6", 80.0], ["C5", 80.25], ["E5", 80.25], ["D5", 80.375], ["F5", 80.375], ["C5", 80.5], ["E5", 80.5], ["G5", 80.5], ["D5", 80.75], ["E5", 80.75], ["C5", 80.875], ["F5", 80.875], ["G3", 81.0], ["B4", 81.0], ["D5", 81.0], ["G5", 81.0], ["G4", 81.125], ["B4", 81.125], ["A4", 81.25], ["C5", 81.25], ["B4", 81.375], ["D5", 81.375], ["C5", 81.5], ["E5", 81.5], ["D5", 81.625], ["C5", 81.75], ["E5", 81.75], ["B4", 81.875], ["F5", 81.875], ["A2", 82.0], ["C5", 82.0], ["E5", 82.0], ["A4", 82.25], ["C5", 82.25], ["B4", 82.375], ["D5", 82.375], ["A4", 82.5], ["C5", 82.5], ["E5", 82.5], ["C4", 82.75], ["E4", 82.75], ["D4", 82.875], ["F4", 82.875], ["E3", 83.0], ["E4", 83.0], ["G4", 83.0], ["C5", 83.0], ["F4", 83.125], ["A4", 83.125], ["E4", 83.25], ["G4", 83.25], ["D4", 83.375], ["F4", 83.375], ["E4", 83.5], ["G4", 83.5], ["E4", 83.625], ["C5", 83.625], ["F4", 83.75], ["B4", 83.75], ["G4", 83.875], ["C5", 83.875], ["F3", 84.0], ["F4", 84.0], ["A4", 84.0], ["C5", 84.0], ["A4", 84.25], ["C5", 84.25], ["G4", 84.375], ["B4", 84.375], ["F4", 84.5], ["A4", 84.5], ["E4", 84.75], ["G4", 84.75], ["D4", 84.875], ["F4", 84.875], ["C3", 85.0], ["E4", 85.0], ["G4", 85.0], ["D4", 85.125], ["F4", 85.125], ["C4", 85.25], ["E4", 85.25], ["D4", 85.375], ["F4", 85.375], ["E4", 85.5], ["G4", 85.5], ["F4", 85.625], ["A4", 85.625], ["G4", 85.75], ["B4", 85.75], ["A4", 85.875], ["C5", 85.875], ["F3", 86.0], ["F4", 86.0], ["A4", 86.0], ["C5", 86.0], ["A4", 86.25], ["C5", 86.25], ["G4", 86.375], ["B4", 86.375], ["A4", 86.5], ["C5", 86.5], ["F5", 86.5], ["B4", 86.75], ["A4", 86.875], ["C5", 86.875], ["G3", 87.0], ["G4", 87.0], ["B4", 87.0], ["D5", 87.0], ["A4", 87.125], ["C5", 87.125], ["B4", 87.25], ["D5", 87.25], ["C5", 87.375], ["B4", 87.5], ["D5", 87.5], ["G5", 87.5], ["C5", 87.625], ["E5", 87.625], ["A4", 87.75], ["F5", 87.75], ["B4", 87.875], ["G5", 87.875], ["C3", 88.0], ["C5", 88.0], ["E5", 88.0], ["G5", 88.0], ["C5", 88.25], ["E5", 88.25], ["D5", 88.375], ["F5", 88.375], ["E5", 88.5], ["G5", 88.5], ["D5", 88.75], ["E5", 88.75], ["C5", 88.875], ["F5", 88.875], ["G3", 89.0], ["B4", 89.0], ["D5", 89.0], ["G5", 89.0], ["G4", 89.125], ["B4", 89.125], ["A4", 89.25], ["C5", 89.25], ["B4", 89.375], ["D5", 89.375], ["C5", 89.5], ["E5", 89.5], ["D5", 89.625], ["C5", 89.75], ["E5", 89.75], ["B4", 89.875], ["F5", 89.875], ["A2", 90.0], ["A4", 90.0], ["C5", 90.0], ["E5", 90.0], ["A4", 90.25], ["C5", 90.25], ["B4", 90.375], ["D5", 90.375], ["C5", 90.5], ["E5", 90.5], ["C4", 90.75], ["E4", 90.75], ["D4", 90.875], ["F4", 90.875], ["E3", 91.0], ["E4", 91.0], ["G4", 91.0], ["C5", 91.0], ["F4", 91.125], ["A4", 91.125], ["E4", 91.25], ["G4", 91.25], ["D4", 91.375], ["F4", 91.375], ["E4", 91.5], ["G4", 91.5], ["E4", 91.625], ["C5", 91.625], ["F4", 91.75], ["B4", 91.75], ["G4", 91.875], ["C5", 91.875], ["F3", 92.0], ["C4", 92.0], ["F4", 92.0], ["A4", 92.0], ["A4", 92.25], ["C5", 92.25], ["G4", 92.375], ["B4", 92.375], ["F4", 92.5], ["A4", 92.5], ["E4", 92.75], ["G4", 92.75], ["D4", 92.875], ["F4", 92.875], ["C3", 93.0], ["C4", 93.0], ["E4", 93.0], ["G4", 93.0], ["D4", 93.125], ["F4", 93.125], ["C4", 93.25], ["E4", 93.25], ["D4", 93.375], ["F4", 93.375], ["E4", 93.5], ["G4", 93.5], ["F4", 93.625], ["A4", 93.625], ["G4", 93.75], ["B4", 93.75], ["A4", 93.875], ["C5", 93.875], ["F3", 94.0], ["C4", 94.0], ["F4", 94.0], ["A4", 94.0], ["A4", 94.25], ["C5", 94.25], ["G4", 94.375], ["B4", 94.375], ["A4", 94.5], ["C5", 94.5], ["B4", 94.75], ["A4", 94.875], ["C5", 94.875], ["G3", 95.0], ["D4", 95.0], ["G4", 95.0], ["B4", 95.0], ["A4", 95.125], ["C5", 95.125], ["B4", 95.25], ["D5", 95.25], ["C5", 95.375], ["B4", 95.5], ["D5", 95.5], ["C5", 95.625], ["E5", 95.625], ["A4", 95.75], ["F5", 95.75], ["B4", 95.875], ["G5", 95.875], ["C3", 96.0], ["C5", 96.0], ["E5", 96.0], ["C5", 96.25], ["D5", 96.375], ["G4", 96.5], ["E5", 96.5], ["D5", 96.75], ["C5", 96.875], ["G3", 97.0], ["B4", 97.0], ["D5", 97.0], ["B4", 97.125], ["C5", 97.25], ["D5", 97.375], ["G4", 97.5], ["E5", 97.5], ["D5", 97.625], ["C5", 97.75], ["B4", 97.875], ["A2", 98.0], ["A4", 98.0], ["C5", 98.0], ["A4", 98.25], ["B4", 98.375], ["E4", 98.5], ["C5", 98.5], ["C4", 98.75], ["D4", 98.875], ["E3", 99.0], ["E4", 99.0], ["C5", 99.0], ["F4", 99.125], ["E4", 99.25], ["D4", 99.375], ["E4", 99.5], ["G4", 99.5], ["C5", 99.625], ["B4", 99.75], ["C5", 99.875], ["F3", 100.0], ["C4", 100.0], ["A4", 100.0], ["C5", 100.25], ["B4", 100.375], ["F4", 100.5], ["A4", 100.5], ["G4", 100.75], ["F4", 100.875], ["C3", 101.0], ["C4", 101.0], ["G4", 101.0], ["F4", 101.125], ["E4", 101.25], ["F4", 101.375], ["E4", 101.5], ["G4", 101.5], ["A4", 101.625], ["B4", 101.75], ["C5", 101.875], ["F3", 102.0], ["C4", 102.0], ["A4", 102.0], ["C5", 102.25], ["B4", 102.375], ["F4", 102.5], ["C5", 102.5], ["B4", 102.75], ["A4", 102.875], ["G3", 103.0], ["D4", 103.0], ["B4", 103.0], ["C5", 103.125], ["D5", 103.25], ["C5", 103.375], ["B4", 103.5], ["D5", 103.5], ["C5", 103.625], ["A4", 103.75], ["B4", 103.875], ["C3", 104.0], ["C5", 104.0], ["E5", 104.0], ["E4", 104.25], ["F4", 104.5], ["G4", 104.5], ["E4", 104.75], ["G3", 105.0], ["D4", 105.0], ["B4", 105.0], ["D5", 105.25], ["G4", 105.5], ["E5", 105.5], ["D5", 105.75], ["A2", 106.0], ["A4", 106.0], ["C5", 106.0], ["E4", 106.25], ["C4", 106.5], ["E4", 106.5], ["A4", 106.75], ["E3", 107.0], ["G4", 107.0], ["C5", 107.0], ["G3", 107.25], ["F3", 107.5], ["G4", 107.5], ["G3", 107.75], ["F3", 108.0], ["A3", 108.0], ["C4", 108.0], ["A4", 108.25], ["F4", 108.5], ["B4", 108.5], ["A4", 108.75], ["C3", 109.0], ["C4", 109.0], ["G4", 109.0], ["G3", 109.25], ["F3", 109.5], ["E4", 109.5], ["G3", 109.75], ["F3", 110.0], ["A3", 110.0], ["C4", 110.0], ["A4", 110.25], ["F4", 110.5], ["G4", 110.5], ["A4", 110.75], ["G3", 111.0], ["D4", 111.0], ["B4", 111.0], ["B3", 111.25], ["A3", 111.5], ["D5", 111.5], ["B3", 111.75], ["C3", 112.0], ["C4", 112.0], ["E5", 112.0], ["E4", 112.25], ["C5", 112.25], ["F4", 112.5], ["G4", 112.5], ["D5", 112.5], ["E4", 112.75], ["C5", 112.75], ["G3", 113.0], ["D4", 113.0], ["B4", 113.0], ["B3", 113.25], ["D5", 113.25], ["C4", 113.5], ["G4", 113.5], ["E5", 113.5], ["B3", 113.75], ["D5", 113.75], ["A2", 114.0], ["A3", 114.0], ["C5", 114.0], ["E4", 114.25], ["A4", 114.25], ["C4", 114.5], ["E4", 114.5], ["G4", 114.5], ["A4", 114.75], ["E3", 115.0], ["G4", 115.0], ["B4", 115.0], ["G3", 115.25], ["B3", 115.25], ["F3", 115.5], ["E4", 115.5], ["G4", 115.5], ["G3", 115.75], ["D4", 115.75], ["F3", 116.0], ["A3", 116.0], ["C4", 116.0], ["A4", 116.25], ["C5", 116.25], ["F4", 116.5], ["B4", 116.5], ["D5", 116.5], ["A4", 116.75], ["F5", 116.75], ["C3", 117.0], ["G4", 117.0], ["E5", 117.0], ["G3", 117.25], ["E4", 117.25], ["F3", 117.5], ["E4", 117.5], ["G4", 117.5], ["G3", 117.75], ["E5", 117.75], ["F3", 118.0], ["A3", 118.0], ["C5", 118.0], ["A4", 118.25], ["F5", 118.25], ["F4", 118.5], ["G4", 118.5], ["E5", 118.5], ["A4", 118.75], ["F5", 118.75], ["G3", 119.0], ["B4", 119.0], ["D5", 119.0], ["B3", 119.25], ["G4", 119.25], ["A3", 119.5], ["F4", 119.5], ["D5", 119.5], ["B3", 119.75], ["G4", 119.75], ["C3", 120.0], ["C4", 120.0], ["E4", 120.0], ["E5", 120.0], ["E4", 120.25], ["G4", 120.25], ["C5", 120.25], ["F4", 120.5], ["G4", 120.5], ["D5", 120.5], ["E4", 120.75], ["G4", 120.75], ["C5", 120.75], ["G3", 121.0], ["D4", 121.0], ["G4", 121.0], ["B4", 121.0], ["B3", 121.25], ["G4", 121.25], ["D5", 121.25], ["C4", 121.5], ["G4", 121.5], ["E5", 121.5], ["B3", 121.75], ["G4", 121.75], ["D5", 121.75], ["A2", 122.0], ["A3", 122.0], ["E4", 122.0], ["C5", 122.0], ["E4", 122.25], ["A4", 122.25], ["C4", 122.5], ["E4", 122.5], ["G4", 122.5], ["E4", 122.75], ["A4", 122.75], ["E3", 123.0], ["E4", 123.0], ["G4", 123.0], ["B4", 123.0], ["G3", 123.25], ["B3", 123.25], ["E4", 123.25], ["F3", 123.5], ["E4", 123.5], ["G4", 123.5], ["G3", 123.75], ["D4", 123.75], ["G4", 123.75], ["F3", 124.0], ["A3", 124.0], ["C4", 124.0], ["F4", 124.0], ["F4", 124.25], ["A4", 124.25], ["C5", 124.25], ["F4", 124.5], ["B4", 124.5], ["D5", 124.5], ["A4", 124.75], ["C5", 124.75], ["F5", 124.75], ["C3", 125.0], ["G4", 125.0], ["C5", 125.0], ["E5", 125.0], ["G3", 125.25], ["E4", 125.25], ["C5", 125.25], ["F3", 125.5], ["G4", 125.5], ["C5", 125.5], ["G3", 125.75], ["C5", 125.75], ["E5", 125.75], ["F3", 126.0], ["A3", 126.0], ["C5", 126.0], ["A4", 126.25], ["C5", 126.25], ["F5", 126.25], ["G4", 126.5], ["A4", 126.5], ["E5", 126.5], ["A4", 126.75], ["F5", 126.75], ["G3", 127.0], ["G4", 127.0], ["B4", 127.0], ["D5", 127.0], ["B3", 127.25], ["G4", 127.25], ["A3", 127.5], ["F4", 127.5], ["D5", 127.5], ["B3", 127.75], ["G4", 127.75], ["B4", 127.75], ["C3", 128.0], ["C4", 128.0], ["E4", 128.0], ["G4", 128.0], ["G4", 128.25], ["C5", 128.25], ["E5", 128.25], ["G4", 128.5], ["D5", 128.5], ["E5", 128.5], ["G4", 128.75], ["C5", 128.75], ["E5", 128.75], ["G3", 129.0], ["G4", 129.0], ["B4", 129.0], ["D5", 129.0], ["B3", 129.25], ["G4", 129.25], ["D5", 129.25], ["C4", 129.5], ["G4", 129.5], ["D5", 129.5], ["B3", 129.75], ["G4", 129.75], ["D5", 129.75], ["A2", 130.0], ["A3", 130.0], ["E4", 130.0], ["C5", 130.0], ["E4", 130.25], ["A4", 130.25], ["C5", 130.25], ["E4", 130.5], ["G4", 130.5], ["C5", 130.5], ["E4", 130.75], ["A4", 130.75], ["C5", 130.75], ["E3", 131.0], ["E4", 131.0], ["B4", 131.0], ["G5", 131.0], ["B3", 131.25], ["E4", 131.25], ["G5", 131.25], ["E4", 131.5], ["G4", 131.5], ["G5", 131.5], ["D4", 131.75], ["G4", 131.75], ["G5", 131.75], ["F3", 132.0], ["C4", 132.0], ["F4", 132.0], ["A5", 132.0], ["F4", 132.25], ["C5", 132.25], ["A5", 132.25], ["F4", 132.5], ["D5", 132.5], ["A5", 132.5], ["C5", 132.75], ["F5", 132.75], ["A5", 132.75], ["C3", 133.0], ["C5", 133.0], ["E5", 133.0], ["G5", 133.0], ["E4", 133.25], ["C5", 133.25], ["G5", 133.25], ["G4", 133.5], ["C5", 133.5], ["G5", 133.5], ["C5", 133.75], ["E5", 133.75], ["G5", 133.75], ["F3", 134.0], ["C5", 134.0], ["A5", 134.0], ["C5", 134.25], ["F5", 134.25], ["A5", 134.25], ["A4", 134.5], ["E5", 134.5], ["A5", 134.5], ["A4", 134.75], ["F5", 134.75], ["A5", 134.75], ["G3", 135.0], ["G4", 135.0], ["D5", 135.0], ["B5", 135.0], ["G4", 135.25], ["B4", 135.25], ["F4", 135.5], ["B4", 135.5], ["D5", 135.5], ["G4", 135.75], ["B4", 135.75], ["C3", 136.0], ["E4", 136.0], ["G4", 136.0], ["C5", 136.0], ["C4", 136.25], ["G4", 136.25], ["E5", 136.25], ["D4", 136.375], ["E4", 136.5], ["G4", 136.5], ["E5", 136.5], ["C4", 136.75], ["G4", 136.75], ["E5", 136.75], ["G3", 137.0], ["B3", 137.0], ["G4", 137.0], ["D5", 137.0], ["G4", 137.25], ["B4", 137.25], ["D5", 137.25], ["C5", 137.375], ["G4", 137.5], ["D5", 137.5], ["G4", 137.75], ["B4", 137.75], ["D5", 137.75], ["A2", 138.0], ["E4", 138.0], ["A4", 138.0], ["C5", 138.0], ["A3", 138.25], ["E4", 138.25], ["C5", 138.25], ["B3", 138.375], ["C4", 138.5], ["E4", 138.5], ["C5", 138.5], ["A3", 138.75], ["E4", 138.75], ["C5", 138.75], ["E3", 139.0], ["B3", 139.0], ["E4", 139.0], ["G5", 139.0], ["E4", 139.25], ["G4", 139.25], ["G5", 139.25], ["F4", 139.375], ["E4", 139.5], ["G4", 139.5], ["G5", 139.5], ["D4", 139.75], ["G4", 139.75], ["G5", 139.75], ["F3", 140.0], ["C4", 140.0], ["F4", 140.0], ["A5", 140.0], ["F4", 140.25], ["A5", 140.25], ["E4", 140.375], ["D4", 140.5], ["F4", 140.5], ["A5", 140.5], ["F4", 140.75], ["C5", 140.75], ["A5", 140.75], ["C3", 141.0], ["E4", 141.0], ["C5", 141.0], ["G5", 141.0], ["C4", 141.25], ["C5", 141.25], ["G5", 141.25], ["D4", 141.375], ["E4", 141.5], ["C5", 141.5], ["G5", 141.5], ["G4", 141.75], ["C5", 141.75], ["G5", 141.75], ["F3", 142.0], ["F4", 142.0], ["C5", 142.0], ["A5", 142.0], ["A4", 142.25], ["C5", 142.25], ["A5", 142.25], ["G4", 142.375], ["F4", 142.5], ["A4", 142.5], ["A5", 142.5], ["E4", 142.75], ["A4", 142.75], ["A5", 142.75], ["G3", 143.0], ["D4", 143.0], ["G4", 143.0], ["B5", 143.0], ["G4", 143.25], ["B4", 143.25], ["F4", 143.375], ["E4", 143.5], ["B4", 143.5], ["D5", 143.5], ["D4", 143.75], ["B4", 143.75], ["C3", 144.0], ["E4", 144.0], ["G4", 144.0], ["C5", 144.0], ["C4", 144.25], ["C5", 144.25], ["E5", 144.25], ["D4", 144.375], ["B4", 144.375], ["E4", 144.5], ["C5", 144.5], ["E5", 144.5], ["C4", 144.75], ["E4", 144.75], ["E5", 144.75], ["G3", 145.0], ["B3", 145.0], ["G4", 145.0], ["D5", 145.0], ["G4", 145.25], ["B4", 145.25], ["D5", 145.25], ["A4", 145.375], ["C5", 145.375], ["B4", 145.5], ["D5", 145.5], ["G4", 145.75], ["B4", 145.75], ["D5", 145.75], ["A2", 146.0], ["E4", 146.0], ["A4", 146.0], ["C5", 146.0], ["A3", 146.25], ["C5", 146.25], ["B3", 146.375], ["D5", 146.375], ["C4", 146.5], ["C5", 146.5], ["E5", 146.5], ["A3", 146.75], ["C5", 146.75], ["E3", 147.0], ["B3", 147.0], ["E5", 147.0], ["G5", 147.0], ["G4", 147.25], ["E5", 147.25], ["G5", 147.25], ["F4", 147.375], ["D5", 147.375], ["E4", 147.5], ["C5", 147.5], ["G5", 147.5], ["D4", 147.75], ["B4", 147.75], ["G5", 147.75], ["F3", 148.0], ["C4", 148.0], ["A4", 148.0], ["A5", 148.0], ["F4", 148.25], ["A4", 148.25], ["A5", 148.25], ["E4", 148.375], ["G4", 148.375], ["D4", 148.5], ["A4", 148.5], ["A5", 148.5], ["F4", 148.75], ["B4", 148.75], ["A5", 148.75], ["C3", 149.0], ["E4", 149.0], ["C5", 149.0], ["G5", 149.0], ["C4", 149.25], ["E5", 149.25], ["G5", 149.25], ["D4", 149.375], ["D5", 149.375], ["E4", 149.5], ["C5", 149.5], ["G5", 149.5], ["G4", 149.75], ["E5", 149.75], ["G5", 149.75], ["F3", 150.0], ["F4", 150.0], ["F5", 150.0], ["A5", 150.0], ["A4", 150.25], ["C5", 150.25], ["A5", 150.25], ["G4", 150.375], ["B4", 150.375], ["F4", 150.5], ["A4", 150.5], ["A5", 150.5], ["E4", 150.75], ["A4", 150.75], ["A5", 150.75], ["G3", 151.0], ["D4", 151.0], ["G4", 151.0], ["B5", 151.0], ["D4", 151.25], ["G4", 151.25], ["B4", 151.25], ["F4", 151.375], ["E4", 151.5], ["G4", 151.5], ["B4", 151.5], ["D4", 151.75], ["G4", 151.75], ["B4", 151.75], ["C3", 152.0], ["E4", 152.0], ["G4", 152.0], ["C5", 152.0], ["C4", 152.25], ["C5", 152.25], ["D4", 152.375], ["B4", 152.375], ["E4", 152.5], ["C5", 152.5], ["C4", 152.75], ["E4", 152.75], ["G3", 153.0], ["B3", 153.0], ["G4", 153.0], ["G4", 153.25], ["B4", 153.25], ["A4", 153.375], ["C5", 153.375], ["B4", 153.5], ["D5", 153.5], ["G4", 153.75], ["B4", 153.75], ["A2", 154.0], ["C4", 154.0], ["E4", 154.0], ["A4", 154.0], ["A3", 154.25], ["C5", 154.25], ["B3", 154.375], ["D5", 154.375], ["C4", 154.5], ["E5", 154.5], ["A3", 154.75], ["C5", 154.75], ["E3", 155.0], ["B3", 155.0], ["E5", 155.0], ["G4", 155.25], ["E5", 155.25], ["F4", 155.375], ["D5", 155.375], ["E4", 155.5], ["G4", 155.5], ["C5", 155.5], ["D4", 155.75], ["B4", 155.75], ["F3", 156.0], ["C4", 156.0], ["F4", 156.0], ["A4", 156.0], ["F4", 156.25], ["A4", 156.25], ["E4", 156.375], ["G4", 156.375], ["D4", 156.5], ["A4", 156.5], ["F4", 156.75], ["B4", 156.75], ["C3", 157.0], ["E4", 157.0], ["G4", 157.0], ["C5", 157.0], ["C4", 157.25], ["E5", 157.25], ["D4", 157.375], ["D5", 157.375], ["E4", 157.5], ["C5", 157.5], ["G4", 157.75], ["E5", 157.75], ["F3", 158.0], ["F4", 158.0], ["F5", 158.0], ["A4", 158.25], ["C5", 158.25], ["G4", 158.375], ["B4", 158.375], ["C4", 158.5], ["F4", 158.5], ["A4", 158.5], ["E4", 158.75], ["A4", 158.75], ["G3", 159.0], ["C4", 159.0], ["D4", 159.0], ["G4", 159.0], ["D4", 159.25], ["G4", 159.25], ["F4", 159.375], ["E4", 159.5], ["G4", 159.5], ["B3", 159.75], ["D4", 159.75], ["G4", 159.75], ["C3", 160.0], ["C4", 160.0], ["E4", 160.0], ["G4", 160.0], ["C5", 160.25], ["B4", 160.375], ["C5", 160.5], ["E4", 160.75], ["G3", 161.0], ["G4", 161.0], ["B4", 161.0], ["G4", 161.25], ["A4", 161.375], ["B4", 161.5], ["G4", 161.75], ["A2", 162.0], ["C4", 162.0], ["E4", 162.0], ["A4", 162.0], ["C5", 162.25], ["D5", 162.375], ["E5", 162.5], ["C5", 162.75], ["E3", 163.0], ["G4", 163.0], ["E5", 163.0], ["E5", 163.25], ["D5", 163.375], ["G4", 163.5], ["C5", 163.5], ["B4", 163.75], ["F3", 164.0], ["C4", 164.0], ["F4", 164.0], ["A4", 164.0], ["A4", 164.25], ["G4", 164.375], ["A4", 164.5], ["D4", 164.75], ["B4", 164.75], ["C3", 165.0], ["E4", 165.0], ["G4", 165.0], ["C5", 165.0], ["E5", 165.25], ["D5", 165.375], ["C5", 165.5], ["E5", 165.75], ["F3", 166.0], ["F4", 166.0], ["A4", 166.0], ["F5", 166.0], ["C5", 166.25], ["B4", 166.375], ["C4", 166.5], ["A4", 166.5], ["A4", 166.75], ["G3", 167.0], ["C4", 167.0], ["D4", 167.0], ["G4", 167.0], ["D4", 167.25], ["G4", 167.5], ["B3", 167.75], ["D4", 167.75], ["G4", 167.75], ["C3", 168.0], ["C4", 168.0], ["E4", 168.0], ["G4", 168.0], ["C5", 168.5], ["E5", 168.75], ["G3", 169.0], ["B4", 169.0], ["E5", 169.0], ["F5", 169.25], ["E5", 169.5], ["D5", 169.75], ["A2", 170.0], ["C4", 170.0], ["A4", 170.0], ["C5", 170.0], ["C5", 170.75], ["E3", 171.0], ["G4", 171.0], ["C5", 171.0], ["D5", 171.25], ["G4", 171.5], ["C5", 171.5], ["B4", 171.75], ["F3", 172.0], ["C4", 172.0], ["F4", 172.0], ["A4", 172.0], ["D4", 172.75], ["C3", 173.0], ["E4", 173.0], ["G4", 173.0], ["C5", 173.0], ["F3", 174.0], ["F4", 174.0], ["A4", 174.0], ["C5", 174.0], ["A#4", 174.25], ["C4", 174.5], ["A4", 174.5], ["A#4", 174.75], ["G3", 175.0], ["C4", 175.0], ["D4", 175.0], ["G4", 175.0], ["B3", 175.75], ["D4", 175.75], ["G4", 175.75], ["C3", 176.0], ["C4", 176.0], ["E4", 176.0], ["G4", 176.0], ["C5", 176.5], ["E5", 176.75], ["G5", 176.75], ["G3", 177.0], ["B4", 177.0], ["E5", 177.0], ["G5", 177.0], ["F5", 177.25], ["A5", 177.25], ["E5", 177.5], ["G5", 177.5], ["D5", 177.75], ["F5", 177.75], ["A2", 178.0], ["A4", 178.0], ["C5", 178.0], ["E5", 178.0], ["C5", 178.75], ["E5", 178.75], ["E3", 179.0], ["G4", 179.0], ["C5", 179.0], ["E5", 179.0], ["D5", 179.25], ["F5", 179.25], ["C5", 179.5], ["E5", 179.5], ["B4", 179.75], ["D5", 179.75], ["F3", 180.0], ["C4", 180.0], ["A4", 180.0], ["C5", 180.0], ["A#4", 180.25], ["A4", 180.5], ["D4", 180.75], ["A#4", 180.75], ["C3", 181.0], ["E4", 181.0], ["G4", 181.0], ["C5", 181.0], ["G4", 181.75], ["F3", 182.0], ["F4", 182.0], ["A4", 182.0], ["C5", 182.0], ["A#4", 182.25], ["A4", 182.5], ["C5", 182.5], ["A#4", 182.75], ["G3", 183.0], ["D4", 183.0], ["G4", 183.0], ["B4", 183.0], ["D4", 183.75], ["G4", 183.75], ["B4", 183.75], ["C3", 184.0], ["E4", 184.0], ["G4", 184.0], ["C5", 184.0], ["C5", 184.5], ["E5", 184.75], ["G5", 184.75], ["G3", 185.0], ["E5", 185.0], ["G5", 185.0], ["F5", 185.25], ["A5", 185.25], ["B4", 185.5], ["E5", 185.5], ["G5", 185.5], ["D5", 185.75], ["F5", 185.75], ["A2", 186.0], ["C5", 186.0], ["E5", 186.0], ["A4", 186.5], ["C5", 186.75], ["E5", 186.75], ["E3", 187.0], ["C5", 187.0], ["E5", 187.0], ["D5", 187.25], ["F5", 187.25], ["G4", 187.5], ["C5", 187.5], ["E5", 187.5], ["B4", 187.75], ["D5", 187.75], ["F3", 188.0], ["A4", 188.0], ["C5", 188.0], ["A#4", 188.25], ["F4", 188.5], ["A4", 188.5], ["A#4", 188.75], ["C3", 189.0], ["G4", 189.0], ["C5", 189.0], ["E4", 189.5], ["G4", 189.75], ["F3", 190.0], ["F4", 190.0], ["C5", 190.0], ["A#4", 190.25], ["A4", 190.5], ["C5", 190.5], ["D4", 190.75], ["A#4", 190.75], ["G3", 191.0], ["D4", 191.0], ["G4", 191.0], ["B4", 191.0], ["G4", 191.75], ["B4", 191.75], ["C3", 192.0], ["E4", 192.0], ["G4", 192.0], ["C5", 192.0], ["C5", 192.5], ["E5", 192.5], ["G5", 192.75], ["G3", 193.0], ["G5", 193.0], ["A5", 193.25], ["B4", 193.5], ["D5", 193.5], ["G5", 193.5], ["F5", 193.75], ["A2", 194.0], ["C5", 194.0], ["E5", 194.0], ["A4", 194.5], ["C6", 194.5], ["E5", 194.75], ["E3", 195.0], ["E5", 195.0], ["F5", 195.25], ["G4", 195.5], ["E5", 195.5], ["A#5", 195.5], ["D5", 195.75], ["F3", 196.0], ["C5", 196.0], ["A5", 196.0], ["A#4", 196.25], ["F4", 196.5], ["A4", 196.5], ["A#4", 196.75], ["C3", 197.0], ["G4", 197.0], ["C6", 197.0], ["E4", 197.5], ["G5", 197.5], ["G4", 197.75], ["F3", 198.0], ["F4", 198.0], ["A5", 198.0], ["C5", 198.5], ["D4", 198.75], ["G3", 199.0], ["D4", 199.0], ["B4", 199.0], ["G5", 199.0], ["B4", 199.75], ["C3", 200.0], ["E4", 200.0], ["C5", 200.0], ["G5", 200.0], ["C5", 200.5], ["E5", 200.5], ["G3", 201.0], ["G4", 201.0], ["B4", 201.5], ["D5", 201.5], ["F4", 201.75], ["A2", 202.0], ["E4", 202.0], ["C5", 202.0], ["A4", 202.5], ["C6", 202.5], ["E3", 203.0], ["E5", 203.0], ["G4", 203.5], ["A#5", 203.5], ["D5", 203.75], ["F3", 204.0], ["C5", 204.0], ["A5", 204.0], ["F4", 204.5], ["C3", 205.0], ["C6", 205.0], ["E4", 205.5], ["G5", 205.5], ["F3", 206.0], ["C5", 206.0], ["A5", 206.0], ["D4", 206.75], ["G3", 207.0], ["D4", 207.0], ["B4", 207.0], ["G5", 207.0], ["C3", 208.0], ["E4", 208.0], ["C5", 208.0], ["G5", 208.0], ["C4", 208.5], ["E5", 208.5], ["G3", 209.0], ["B3", 209.0], ["G4", 209.0], ["B4", 209.5], ["D5", 209.5], ["F4", 209.75], ["A2", 210.0], ["E4", 210.0], ["A4", 210.0], ["C5", 210.0], ["A3", 210.5], ["C6", 210.5], ["E3", 211.0], ["G3", 211.0], ["E5", 211.0], ["G4", 211.5], ["A#5", 211.5], ["D5", 211.75], ["F3", 212.0], ["F4", 212.0], ["C5", 212.0], ["A5", 212.0], ["F5", 212.5], ["C3", 213.0], ["E5", 213.0], ["C6", 213.0], ["E4", 213.5], ["G5", 213.5], ["F3", 214.0], ["D4", 214.0], ["C5", 214.0], ["A5", 214.0], ["A4", 214.5], ["G3", 215.0], ["D4", 215.0], ["B4", 215.0], ["G5", 215.0], ["D5", 215.5], ["C3", 216.0], ["C5", 216.0], ["E5", 216.0], ["G5", 216.0], ["C4", 216.5], ["E4", 216.5], ["G3", 217.0], ["B3", 217.0], ["D4", 217.0], ["G4", 217.0], ["B4", 217.5], ["D5", 217.5], ["F4", 217.75], ["A2", 218.0], ["E4", 218.0], ["A4", 218.0], ["C5", 218.0], ["A3", 218.5], ["C4", 218.5], ["E3", 219.0], ["G3", 219.0], ["B3", 219.0], ["E5", 219.0], ["G4", 219.5], ["B4", 219.5], ["D5", 219.75], ["F3", 220.0], ["F4", 220.0], ["A4", 220.0], ["C5", 220.0], ["F5", 220.5], ["A5", 220.5], ["C3", 221.0], ["E5", 221.0], ["G5", 221.0], ["E4", 221.5], ["G4", 221.5], ["F3", 222.0], ["D4", 222.0], ["F4", 222.0], ["C5", 222.0], ["A4", 222.5], ["D5", 222.75], ["G3", 223.0], ["D4", 223.0], ["G4", 223.0], ["B4", 223.0], ["G4", 223.5], ["D5", 223.5], ["C3", 224.0], ["G4", 224.0], ["C5", 224.0], ["E5", 224.0]]
+            }
+        };
+
+        // 3. 馬林巴琴音色引擎 (Tone.js — 支援完整 4.3 八度音域)
+        class MarimbaAudio {
+            constructor() {
+                this.initialized = false;
+                this.muted = false;
+                this.fundamentalSynth = null;
+                this.overtoneSynth = null;
+                this.reverb = null;
+            }
+
+            async init() {
+                if (this.initialized) {
+                    if (Tone.context.state !== 'running') {
+                        await Tone.start();
+                    }
+                    return;
+                }
+                try {
+                    await Tone.start();
+                    this.reverb = new Tone.Reverb({
+                        decay: 1.5,
+                        wet: 0.24
+                    }).toDestination();
+
+                    const compressor = new Tone.Compressor(-14, 3).connect(this.reverb);
+
+                    // 基音層：溫暖圓潤紅木共鳴
+                    this.fundamentalSynth = new Tone.PolySynth(Tone.Synth, {
+                        maxPolyphony: 40,
+                        oscillator: { type: 'sine' },
+                        envelope: {
+                            attack: 0.004,
+                            decay: 0.48,
+                            sustain: 0.0,
+                            release: 0.38
+                        }
+                    }).connect(compressor);
+                    this.fundamentalSynth.volume.value = -3;
+
+                    // 泛音層：馬林巴特有的 4 倍頻木槌敲擊聲
+                    this.overtoneSynth = new Tone.PolySynth(Tone.Synth, {
+                        maxPolyphony: 40,
+                        oscillator: { type: 'triangle' },
+                        envelope: {
+                            attack: 0.002,
+                            decay: 0.06,
+                            sustain: 0.0,
+                            release: 0.045
+                        }
+                    }).connect(compressor);
+                    this.overtoneSynth.volume.value = -15;
+
+                    this.initialized = true;
+                } catch (err) {
+                    console.warn('音訊初始化失敗:', err);
+                }
+            }
+
+            playKey(keyIndex, velocity = 0.9) {
+                if (this.muted || keyIndex < 0 || keyIndex >= FULL_MARIMBA_KEYS.length) return;
+                try {
+                    if (!this.initialized) {
+                        this.init();
+                        return;
+                    }
+                    const keyObj = FULL_MARIMBA_KEYS[keyIndex];
+                    const now = Tone.now();
+                    const freq = Tone.Frequency(keyObj.note).toFrequency();
+
+                    // 低音持續稍長、高音清脆短促
+                    const duration = keyObj.midi < 60 ? 0.6 : 0.35;
+                    this.fundamentalSynth.triggerAttackRelease(keyObj.note, duration, now, velocity);
+
+                    // 高音區限制泛音頻率，避免超高頻刺耳
+                    const overtoneFreq = freq * 4 <= 11500 ? freq * 4 : freq * 2;
+                    this.overtoneSynth.triggerAttackRelease(overtoneFreq, '32n', now, velocity * 0.6);
+                } catch (err) {
+                    console.warn('播放音符異常:', err);
+                }
+            }
+
+            setMuted(mute) {
+                this.muted = mute;
+            }
+        }
+
+        const audioEngine = new MarimbaAudio();
+
+        // 4. 遊戲狀態管理
+        const state = {
+            mode: 'rhythm',     // 'rhythm' | 'free'
+            styleMode: 'wood',  // 'wood' (經典紅木) | 'rainbow' (彩虹音階)
+            compactFit: false,  // false: 寬鍵舒適捲動 | true: 全景 52 鍵同屏
+            songId: 'canon_c',
+            speed: 1.0,
+            keyboardOctave: 4,  // 鍵盤映射的基準 C 八度 (3, 4, 5)
+            isPlaying: false,
+            isPaused: false,
+            autoDemo: false,
+            showKeyLabels: true,
+
+            // 時間與譜面
+            songTime: 0,
+            lastFrameTime: 0,
+            leadInSec: 1.95,
+            totalDuration: 0,
+            activeNotes: [],
+
+            // 計分
+            score: 0,
+            combo: 0,
+            maxCombo: 0,
+            perfectCount: 0,
+            goodCount: 0,
+            missCount: 0,
+
+            // 特效
+            particles: [],
+            judgements: [],
+            ripples: [],
+            keyFlash: new Array(FULL_MARIMBA_KEYS.length).fill(0)
+        };
+
+        // 精準軌道座標快取（記錄 52 鍵各自對應在 Canvas 上的 X 座標與寬度）
+        let barMetrics = new Array(FULL_MARIMBA_KEYS.length).fill(null);
+        const barElements = new Array(FULL_MARIMBA_KEYS.length).fill(null);
+        let activeKeyMap = {}; // keyboard char -> keyIndex
+
+        // DOM 元素
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+        const canvasWrapper = document.getElementById('canvasWrapper');
+        const stageScroll = document.getElementById('stageScroll');
+        const stageInner = document.getElementById('stageInner');
+        const accidentalRow = document.getElementById('accidentalRow');
+        const naturalRow = document.getElementById('naturalRow');
+        const progressBar = document.getElementById('progressBar');
+        const progressBarWrap = document.getElementById('progressBarWrap');
+
+        const startOverlay = document.getElementById('startOverlay');
+        const overlayTitle = document.getElementById('overlayTitle');
+        const overlayDesc = document.getElementById('overlayDesc');
+        const btnOverlayStart = document.getElementById('btnOverlayStart');
+
+        const btnModeRhythm = document.getElementById('btnModeRhythm');
+        const btnModeFree = document.getElementById('btnModeFree');
+        const rhythmHud = document.getElementById('rhythmHud');
+        const freePlayHud = document.getElementById('freePlayHud');
+        const lastNoteBadge = document.getElementById('lastNoteBadge');
+
+        const songSelect = document.getElementById('songSelect');
+        const speedSelect = document.getElementById('speedSelect');
+        const scoreDisplay = document.getElementById('scoreDisplay');
+        const comboDisplay = document.getElementById('comboDisplay');
+        const accDisplay = document.getElementById('accDisplay');
+
+        const btnPlayPause = document.getElementById('btnPlayPause');
+        const btnRestart = document.getElementById('btnRestart');
+        const btnAutoDemo = document.getElementById('btnAutoDemo');
+        const btnStyleToggle = document.getElementById('btnStyleToggle');
+        const btnFitToggle = document.getElementById('btnFitToggle');
+        const btnToggleKeys = document.getElementById('btnToggleKeys');
+        const btnMute = document.getElementById('btnMute');
+        const btnOctDown = document.getElementById('btnOctDown');
+        const btnOctUp = document.getElementById('btnOctUp');
+        const octaveIndicator = document.getElementById('octaveIndicator');
+
+        const resultModal = document.getElementById('resultModal');
+        const toastBox = document.getElementById('toastBox');
+        let toastTimer = null;
+
+        function showToast(msg) {
+            toastBox.textContent = msg;
+            toastBox.style.opacity = '1';
+            clearTimeout(toastTimer);
+            toastTimer = setTimeout(() => {
+                toastBox.style.opacity = '0';
+            }, 2200);
+        }
+
+        // 5. 建構 52 鍵雙排馬林巴琴（31 根自然音 + 21 根半音）
+        function buildMarimbaKeyboard() {
+            accidentalRow.innerHTML = '';
+            naturalRow.innerHTML = '';
+
+            FULL_MARIMBA_KEYS.forEach((k) => {
+                const bar = document.createElement('div');
+                bar.className = `marimba-bar ${k.isSharp ? 'sharp-bar' : ''} ${k.note === 'C4' ? 'middle-c' : ''}`;
+                bar.style.height = `${k.lengthPct}%`;
+                bar.style.setProperty('--bar-glow', k.color.glow);
+
+                // 音名與鍵盤提示標籤
+                const labelWrap = document.createElement('div');
+                labelWrap.className = 'flex flex-col items-center justify-center leading-none pointer-events-none select-none gap-0.5';
+                labelWrap.innerHTML = `
+                    <span class="text-[9px] sm:text-[10px] font-black ${k.note === 'C4' ? 'text-yellow-300' : 'text-amber-50/95'} drop-shadow">${k.note}</span>
+                    <span class="key-hint hidden px-1 py-0.5 rounded bg-black/55 text-[8px] sm:text-[9px] font-black text-amber-300 border border-amber-400/35"></span>
+                `;
+                bar.appendChild(labelWrap);
+
+                if (k.isSharp) {
+                    // 上排半音鍵：精準定位在左右兩根自然音的縫隙正上方
+                    const slot = document.createElement('div');
+                    slot.className = 'accidental-slot';
+                    slot.dataset.index = k.index;
+                    slot.style.left = `${(k.naturalCol / TOTAL_NATURALS) * 100}%`;
+                    slot.style.height = '100%';
+                    slot.appendChild(bar);
+                    accidentalRow.appendChild(slot);
+                } else {
+                    // 下排自然音鍵 + 金屬共鳴管
+                    const slot = document.createElement('div');
+                    slot.className = 'bar-slot';
+                    slot.dataset.index = k.index;
+
+                    const tube = document.createElement('div');
+                    tube.className = 'resonator-tube';
+                    tube.style.height = `${Math.round(k.lengthPct * 0.92)}%`;
+
+                    slot.appendChild(tube);
+                    slot.appendChild(bar);
+                    naturalRow.appendChild(slot);
+                }
+
+                barElements[k.index] = bar;
+            });
+
+            applyBarColors();
+            updateKeyboardMapping();
+            setupPointerAndTouchControls();
+        }
+
+        // 套用經典紅木或彩虹音階配色
+        function applyBarColors() {
+            FULL_MARIMBA_KEYS.forEach((k) => {
+                const bar = barElements[k.index];
+                if (!bar) return;
+                if (state.styleMode === 'wood') {
+                    const palette = k.isSharp ? ROSEWOOD_SHARP : ROSEWOOD_NATURAL;
+                    bar.style.setProperty('--bar-top', palette.top);
+                    bar.style.setProperty('--bar-mid', palette.mid);
+                    bar.style.setProperty('--bar-bot', palette.bot);
+                } else {
+                    bar.style.setProperty('--bar-top', k.color.top);
+                    bar.style.setProperty('--bar-mid', k.color.mid);
+                    bar.style.setProperty('--bar-bot', k.color.bot);
+                }
+            });
+        }
+
+        // 更新電腦鍵盤八度對映並顯示按鍵提示
+        function updateKeyboardMapping() {
+            activeKeyMap = {};
+            const baseMidi = (state.keyboardOctave + 1) * 12; // 例：octave 4 -> C4 (MIDI 60)
+
+            // 先清除所有按鍵提示
+            barElements.forEach((bar) => {
+                if (!bar) return;
+                const hint = bar.querySelector('.key-hint');
+                if (hint) {
+                    hint.textContent = '';
+                    hint.classList.add('hidden');
+                }
+            });
+
+            // 重新映射 18 個電腦按鍵
+            QWERTY_OFFSETS.forEach((item) => {
+                const targetMidi = baseMidi + item.semitone;
+                const keyIndex = targetMidi - START_MIDI;
+                if (keyIndex >= 0 && keyIndex < FULL_MARIMBA_KEYS.length) {
+                    activeKeyMap[item.key] = keyIndex;
+                    const bar = barElements[keyIndex];
+                    if (bar) {
+                        const hint = bar.querySelector('.key-hint');
+                        if (hint) {
+                            hint.textContent = item.label;
+                            if (state.showKeyLabels) {
+                                hint.classList.remove('hidden');
+                            }
+                        }
+                    }
+                }
+            });
+
+            octaveIndicator.textContent = `C${state.keyboardOctave} – F${state.keyboardOctave + 1}`;
+        }
+
+        // 6. 滑鼠點擊、上下雙排滑音（Glissando）與多點觸控
+        function setupPointerAndTouchControls() {
+            const marimbaFrame = document.querySelector('.marimba-frame');
+            let isMouseDown = false;
+            let lastMouseIndex = -1;
+            const activeTouches = new Map();
+
+            function getKeyIndexFromPoint(clientX, clientY) {
+                const el = document.elementFromPoint(clientX, clientY);
+                if (!el) return -1;
+                const slot = el.closest('[data-index]');
+                return slot ? parseInt(slot.dataset.index, 10) : -1;
+            }
+
+            marimbaFrame.addEventListener('mousedown', (e) => {
+                e.preventDefault();
+                isMouseDown = true;
+                const idx = getKeyIndexFromPoint(e.clientX, e.clientY);
+                if (idx !== -1) {
+                    lastMouseIndex = idx;
+                    triggerKeyStrike(idx);
+                }
+            });
+
+            window.addEventListener('mousemove', (e) => {
+                if (!isMouseDown) return;
+                const idx = getKeyIndexFromPoint(e.clientX, e.clientY);
+                if (idx !== -1 && idx !== lastMouseIndex) {
+                    lastMouseIndex = idx;
+                    triggerKeyStrike(idx);
+                }
+            });
+
+            window.addEventListener('mouseup', () => {
+                isMouseDown = false;
+                lastMouseIndex = -1;
+            });
+
+            marimbaFrame.addEventListener('touchstart', (e) => {
+                e.preventDefault();
+                for (let i = 0; i < e.changedTouches.length; i++) {
+                    const t = e.changedTouches[i];
+                    const idx = getKeyIndexFromPoint(t.clientX, t.clientY);
+                    if (idx !== -1) {
+                        activeTouches.set(t.identifier, idx);
+                        triggerKeyStrike(idx);
+                    }
+                }
+            }, { passive: false });
+
+            marimbaFrame.addEventListener('touchmove', (e) => {
+                e.preventDefault();
+                for (let i = 0; i < e.changedTouches.length; i++) {
+                    const t = e.changedTouches[i];
+                    const idx = getKeyIndexFromPoint(t.clientX, t.clientY);
+                    const prev = activeTouches.get(t.identifier);
+                    if (idx !== -1 && idx !== prev) {
+                        activeTouches.set(t.identifier, idx);
+                        triggerKeyStrike(idx);
+                    }
+                }
+            }, { passive: false });
+
+            marimbaFrame.addEventListener('touchend', (e) => {
+                for (let i = 0; i < e.changedTouches.length; i++) {
+                    activeTouches.delete(e.changedTouches[i].identifier);
+                }
+            });
+
+            marimbaFrame.addEventListener('touchcancel', (e) => {
+                for (let i = 0; i < e.changedTouches.length; i++) {
+                    activeTouches.delete(e.changedTouches[i].identifier);
+                }
+            });
+        }
+
+        // 鍵盤事件（含 [ / ] 快速移調八度）
+        window.addEventListener('keydown', (e) => {
+            if (e.repeat) return;
+            const key = e.key.toLowerCase();
+
+            if (key === '[') {
+                shiftKeyboardOctave(-1);
+                return;
+            }
+            if (key === ']') {
+                shiftKeyboardOctave(1);
+                return;
+            }
+            if (key in activeKeyMap) {
+                e.preventDefault();
+                triggerKeyStrike(activeKeyMap[key]);
+            } else if (e.code === 'Space' && state.mode === 'rhythm' && resultModal.classList.contains('hidden')) {
+                e.preventDefault();
+                togglePlayPause();
+            }
+        });
+
+        function shiftKeyboardOctave(delta) {
+            const next = Math.max(3, Math.min(5, state.keyboardOctave + delta));
+            if (next !== state.keyboardOctave) {
+                state.keyboardOctave = next;
+                updateKeyboardMapping();
+                scrollToOctave(next);
+                showToast(`鍵盤已移調至 C${next} – F${next + 1}`);
+            }
+        }
+
+        // 捲動舞台至指定八度置中
+        function scrollToOctave(octave) {
+            const targetKeyIdx = NOTE_NAME_TO_INDEX[`G${octave}`] ?? NOTE_NAME_TO_INDEX['G4'];
+            const m = barMetrics[targetKeyIdx];
+            if (!m) return;
+            const targetScroll = Math.max(0, m.cx - stageScroll.clientWidth / 2);
+            stageScroll.scrollTo({ left: targetScroll, behavior: 'smooth' });
+        }
+
+        // 7. 敲擊琴鍵核心邏輯
+        function triggerKeyStrike(keyIndex, isAuto = false) {
+            if (keyIndex < 0 || keyIndex >= FULL_MARIMBA_KEYS.length) return;
+
+            audioEngine.playKey(keyIndex, isAuto ? 0.84 : 0.96);
+
+            // 木鍵敲擊發光動畫
+            const barEl = barElements[keyIndex];
+            if (barEl) {
+                barEl.classList.add('active');
+                clearTimeout(barEl._timer);
+                barEl._timer = setTimeout(() => barEl.classList.remove('active'), 155);
+            }
+
+            state.keyFlash[keyIndex] = 1.0;
+
+            const k = FULL_MARIMBA_KEYS[keyIndex];
+            const m = barMetrics[keyIndex];
+            const cx = m ? m.cx : canvas.clientWidth / 2;
+            const hitY = canvas.clientHeight - 32;
+
+            if (state.mode === 'free') {
+                lastNoteBadge.textContent = `🎵 ${k.solfege} (${k.note})`;
+                spawnRipple(cx, hitY, k.color.orb, k.note);
+                spawnParticles(cx, hitY, k.color.orb, 10);
+                return;
+            }
+
+            if (state.isPlaying && !state.isPaused && !isAuto) {
+                evaluateHit(keyIndex, cx, hitY);
+            } else if (isAuto) {
+                spawnParticles(cx, hitY, k.color.orb, 4);
+            } else {
+                spawnParticles(cx, hitY, k.color.orb, 7);
+            }
+        }
+
+        function evaluateHit(keyIndex, cx, hitY) {
+            const PERFECT_WINDOW = 0.14;
+            const GOOD_WINDOW = 0.27;
+
+            let bestNote = null;
+            let minDiff = Infinity;
+
+            for (const n of state.activeNotes) {
+                if (n.hit || n.missed || n.keyIndex !== keyIndex) continue;
+                const diff = Math.abs(n.time - state.songTime);
+                if (diff < minDiff) {
+                    minDiff = diff;
+                    bestNote = n;
+                }
+            }
+
+            if (bestNote && minDiff <= GOOD_WINDOW) {
+                bestNote.hit = true;
+                const k = FULL_MARIMBA_KEYS[keyIndex];
+
+                if (minDiff <= PERFECT_WINDOW) {
+                    state.perfectCount++;
+                    state.combo++;
+                    state.score += 100 + Math.min(state.combo * 5, 100);
+                    spawnJudgement(cx, hitY - 22, 'PERFECT!', '#fde047');
+                    spawnParticles(cx, hitY, k.color.orb, 18);
+                    spawnRipple(cx, hitY, '#fde047', '');
+                } else {
+                    state.goodCount++;
+                    state.combo++;
+                    state.score += 50 + Math.min(state.combo * 2, 50);
+                    spawnJudgement(cx, hitY - 22, 'GOOD', '#34d399');
+                    spawnParticles(cx, hitY, k.color.orb, 10);
+                    spawnRipple(cx, hitY, '#34d399', '');
+                }
+
+                if (state.combo > state.maxCombo) state.maxCombo = state.combo;
+                updateHud();
+            } else {
+                spawnParticles(cx, hitY, 'rgba(254, 243, 199, 0.45)', 5);
+            }
+        }
+
+        // 8. 載入曲目並將視角對準該曲主要音域
+        function loadSong(songId) {
+            state.songId = songId;
+            const song = SONGS[songId];
+            const secPerBeat = 60 / (song.bpm * state.speed);
+
+            state.activeNotes = song.notes.map(([noteName, beat], idx) => ({
+                id: idx,
+                noteName,
+                keyIndex: NOTE_NAME_TO_INDEX[noteName],
+                time: beat * secPerBeat,
+                hit: false,
+                missed: false
+            })).filter(n => n.keyIndex !== undefined);
+
+            const lastNoteTime = state.activeNotes.length > 0
+                ? state.activeNotes[state.activeNotes.length - 1].time
+                : 0;
+            state.totalDuration = lastNoteTime + 1.6;
+
+            // 自動將鍵盤八度對準曲目音域
+            if (song.focusOctave) {
+                state.keyboardOctave = song.focusOctave;
+                updateKeyboardMapping();
+            }
+
+            resetScoreAndTiming();
+        }
+
+        function resetScoreAndTiming() {
+            state.songTime = -state.leadInSec;
+            state.score = 0;
+            state.combo = 0;
+            state.maxCombo = 0;
+            state.perfectCount = 0;
+            state.goodCount = 0;
+            state.missCount = 0;
+            state.particles = [];
+            state.judgements = [];
+            state.ripples = [];
+            state.activeNotes.forEach(n => {
+                n.hit = false;
+                n.missed = false;
+            });
+            progressBar.style.width = '0%';
+            updateHud();
+        }
+
+        function updateHud() {
+            scoreDisplay.textContent = state.score.toLocaleString();
+            comboDisplay.textContent = state.combo;
+            const totalJudged = state.perfectCount + state.goodCount + state.missCount;
+            const acc = totalJudged === 0
+                ? 100
+                : Math.round(((state.perfectCount + state.goodCount * 0.65) / totalJudged) * 100);
+            accDisplay.textContent = `${acc}%`;
+        }
+
+        // 9. 視覺粒子特效
+        function spawnParticles(x, y, color, count = 12) {
+            for (let i = 0; i < count; i++) {
+                const angle = (Math.PI * 2 * i) / count + (Math.random() - 0.5) * 0.5;
+                const speed = 1.4 + Math.random() * 3.4;
+                state.particles.push({
+                    x, y,
+                    vx: Math.cos(angle) * speed,
+                    vy: Math.sin(angle) * speed - 1.4,
+                    radius: 2 + Math.random() * 2.8,
+                    color,
+                    alpha: 1.0,
+                    decay: 0.026 + Math.random() * 0.02
+                });
+            }
+        }
+
+        function spawnJudgement(x, y, text, color) {
+            state.judgements.push({ x, y, text, color, alpha: 1.0, vy: -1.1 });
+        }
+
+        function spawnRipple(x, y, color, label = '') {
+            state.ripples.push({ x, y, radius: 8, color, label, alpha: 0.92 });
+        }
+
+        // 10. 精準量測 52 根琴鍵位置與響應式 Canvas 調整
+        function resizeCanvasAndMetrics() {
+            const rect = canvasWrapper.getBoundingClientRect();
+            const dpr = Math.min(window.devicePixelRatio || 1, 1);
+            canvas.width = Math.floor(rect.width * dpr);
+            canvas.height = Math.floor(rect.height * dpr);
+            ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+            // 計算每根上下排木鍵相對於 Canvas 左緣的精確中心 X 座標
+            const canvasLeft = rect.left;
+            FULL_MARIMBA_KEYS.forEach((k) => {
+                const barEl = barElements[k.index];
+                if (!barEl) return;
+                const br = barEl.getBoundingClientRect();
+                barMetrics[k.index] = {
+                    cx: (br.left - canvasLeft) + br.width / 2,
+                    width: br.width,
+                    isSharp: k.isSharp
+                };
+            });
+        }
+
+        // 11. 主遊戲迴圈
+        function gameLoop(timestamp) {
+            if (!state.lastFrameTime) state.lastFrameTime = timestamp;
+            const dt = Math.min((timestamp - state.lastFrameTime) / 1000, 0.05);
+            state.lastFrameTime = timestamp;
+
+            updateGame(dt);
+            renderCanvas();
+
+            requestAnimationFrame(gameLoop);
+        }
+
+        function updateGame(dt) {
+            for (let i = 0; i < state.keyFlash.length; i++) {
+                if (state.keyFlash[i] > 0) {
+                    state.keyFlash[i] = Math.max(0, state.keyFlash[i] - dt * 3.8);
+                }
+            }
+
+            for (let i = state.particles.length - 1; i >= 0; i--) {
+                const p = state.particles[i];
+                p.x += p.vx;
+                p.y += p.vy;
+                p.vy += 0.12;
+                p.alpha -= p.decay;
+                if (p.alpha <= 0) state.particles.splice(i, 1);
+            }
+
+            for (let i = state.judgements.length - 1; i >= 0; i--) {
+                const j = state.judgements[i];
+                j.y += j.vy;
+                j.alpha -= 0.024;
+                if (j.alpha <= 0) state.judgements.splice(i, 1);
+            }
+
+            for (let i = state.ripples.length - 1; i >= 0; i--) {
+                const r = state.ripples[i];
+                r.radius += 2.1;
+                r.y -= 0.65;
+                r.alpha -= 0.026;
+                if (r.alpha <= 0) state.ripples.splice(i, 1);
+            }
+
+            if (state.mode === 'rhythm' && state.isPlaying && !state.isPaused) {
+                state.songTime += dt;
+                const progress = Math.max(0, Math.min(1, state.songTime / state.totalDuration));
+                progressBar.style.width = `${(progress * 100).toFixed(1)}%`;
+
+                const hitY = canvas.clientHeight - 32;
+
+                for (const n of state.activeNotes) {
+                    if (n.hit || n.missed) continue;
+
+                    if (state.autoDemo && state.songTime >= n.time) {
+                        n.hit = true;
+                        state.perfectCount++;
+                        state.combo++;
+                        state.score += 100;
+                        if (state.combo > state.maxCombo) state.maxCombo = state.combo;
+                        triggerKeyStrike(n.keyIndex, true);
+                        const m = barMetrics[n.keyIndex];
+                        state._hudDirty = true;
+                        continue;
+                    }
+
+                    if (!state.autoDemo && state.songTime - n.time > 0.28) {
+                        n.missed = true;
+                        state.missCount++;
+                        state.combo = 0;
+                        const m = barMetrics[n.keyIndex];
+                        if (m) spawnJudgement(m.cx, hitY - 18, 'MISS', '#f87171');
+                        updateHud();
+                    }
+                }
+
+                if (state._hudDirty) { state._hudDirty = false; updateHud(); }
+
+                if (state.songTime >= state.totalDuration) {
+                    finishSong();
+                }
+            }
+        }
+
+        // 12. 繪製 52 鍵對齊軌道、金色敲擊線、上下排區分落鍵與粒子
+        function renderCanvas() {
+            const width = canvas.clientWidth;
+            const height = canvas.clientHeight;
+            if (width <= 0 || height <= 0) return;
+
+            ctx.clearRect(0, 0, width, height);
+            const hitY = height - 32;
+
+            // 1. 繪製下排 31 條自然音垂直參考線與八度 C 標示線
+            FULL_MARIMBA_KEYS.forEach((k) => {
+                const m = barMetrics[k.index];
+                if (!m) return;
+
+                // 自然音背景條紋與分隔線
+                if (!k.isSharp) {
+                    if (k.pitchName === 'C') {
+                        // 每個八度起始 C 畫出更清晰的暖金分隔線
+                        ctx.strokeStyle = k.note === 'C4' ? 'rgba(253, 224, 71, 0.35)' : 'rgba(251, 191, 36, 0.16)';
+                        ctx.lineWidth = k.note === 'C4' ? 1.5 : 1;
+                        ctx.beginPath();
+                        ctx.moveTo(m.cx - m.width / 2, 0);
+                        ctx.lineTo(m.cx - m.width / 2, height);
+                        ctx.stroke();
+
+                        // 軌道頂端八度浮水印
+                        ctx.fillStyle = k.note === 'C4' ? 'rgba(253, 224, 71, 0.55)' : 'rgba(254, 243, 199, 0.25)';
+                        ctx.font = '700 10px "Fredoka", sans-serif';
+                        ctx.textAlign = 'left';
+                        ctx.fillText(k.note === 'C4' ? 'C4 (中央C)' : k.note, m.cx - m.width / 2 + 4, 18);
+                    } else {
+                        ctx.strokeStyle = 'rgba(251, 191, 36, 0.05)';
+                        ctx.lineWidth = 1;
+                        ctx.beginPath();
+                        ctx.moveTo(m.cx - m.width / 2, 0);
+                        ctx.lineTo(m.cx - m.width / 2, height);
+                        ctx.stroke();
+                    }
+                }
+
+                // 敲擊時向上的發光音柱
+                if (state.keyFlash[k.index] > 0) {
+                    const grad = ctx.createLinearGradient(0, height, 0, height * 0.15);
+                    grad.addColorStop(0, k.color.orb);
+                    grad.addColorStop(1, 'rgba(0,0,0,0)');
+                    ctx.save();
+                    ctx.globalAlpha = state.keyFlash[k.index] * 0.42;
+                    ctx.fillStyle = grad;
+                    ctx.fillRect(m.cx - m.width * 0.48, 0, m.width * 0.96, height);
+                    ctx.restore();
+                }
+            });
+
+            // 2. 節奏模式：敲擊線、目標靶環、落下音符
+            if (state.mode === 'rhythm') {
+                const lineGrad = ctx.createLinearGradient(0, 0, width, 0);
+                lineGrad.addColorStop(0, 'rgba(245, 158, 11, 0.35)');
+                lineGrad.addColorStop(0.5, 'rgba(253, 224, 71, 0.95)');
+                lineGrad.addColorStop(1, 'rgba(245, 158, 11, 0.35)');
+
+                ctx.strokeStyle = lineGrad;
+                ctx.lineWidth = 2.5;
+                ctx.beginPath();
+                ctx.moveTo(0, hitY);
+                ctx.lineTo(width, hitY);
+                ctx.stroke();
+
+                // 繪製落下音符（自然音為發光圓球、上排半音鍵為發光鑽石菱形以便一眼分辨！）
+                for (const n of state.activeNotes) {
+                    if (n.hit) continue;
+                    const timeUntilHit = n.time - state.songTime;
+                    if (timeUntilHit > state.leadInSec + 0.15 || timeUntilHit < -0.35) continue;
+
+                    const m = barMetrics[n.keyIndex];
+                    if (!m) continue;
+                    const k = FULL_MARIMBA_KEYS[n.keyIndex];
+
+                    const progress = 1 - (timeUntilHit / state.leadInSec);
+                    const y = -18 + progress * (hitY + 18);
+                    const cx = m.cx;
+                    const r = Math.max(10, Math.min(m.width * 0.42, 15));
+
+                    ctx.save();
+                    if (n.missed) ctx.globalAlpha = 0.25;
+
+                    // 目標落點導引光環
+                    if (progress > 0.35 && !n.missed) {
+                        ctx.strokeStyle = k.color.orb;
+                        ctx.globalAlpha = Math.min(0.85, progress * 0.8);
+                        ctx.lineWidth = 2;
+                        ctx.beginPath();
+                        ctx.arc(cx, hitY, r + 2, 0, Math.PI * 2);
+                        ctx.stroke();
+                        ctx.globalAlpha = 1;
+                    }
+
+                    // 尾跡光柱
+                    const tailGrad = ctx.createLinearGradient(cx, y - 34, cx, y);
+                    tailGrad.addColorStop(0, 'rgba(255,255,255,0)');
+                    tailGrad.addColorStop(1, k.color.orb);
+                    ctx.strokeStyle = tailGrad;
+                    ctx.lineWidth = r * 0.72;
+                    ctx.lineCap = 'round';
+                    ctx.beginPath();
+                    ctx.moveTo(cx, y - 26);
+                    ctx.lineTo(cx, y);
+                    ctx.stroke();
+
+                    /* 效能：落下音符不畫陰影 */
+
+                    if (k.isSharp) {
+                        // 半音音符：帶金邊的菱形發光琴槌，直覺提示「敲上排半音鍵」
+                        ctx.fillStyle = k.color.orb;
+                        ctx.strokeStyle = '#fef08a';
+                        ctx.lineWidth = 2;
+                        ctx.beginPath();
+                        ctx.moveTo(cx, y - r * 1.15);
+                        ctx.lineTo(cx + r * 1.1, y);
+                        ctx.lineTo(cx, y + r * 1.15);
+                        ctx.lineTo(cx - r * 1.1, y);
+                        ctx.closePath();
+                        ctx.fill();
+                        ctx.stroke();
+                    } else {
+                        // 自然音音符：立體發光圓球
+                        const ballGrad = ctx.createRadialGradient(cx - r * 0.3, y - r * 0.3, r * 0.15, cx, y, r);
+                        ballGrad.addColorStop(0, '#ffffff');
+                        ballGrad.addColorStop(0.35, k.color.orb);
+                        ballGrad.addColorStop(1, k.color.mid);
+                        ctx.fillStyle = ballGrad;
+                        ctx.beginPath();
+                        ctx.arc(cx, y, r, 0, Math.PI * 2);
+                        ctx.fill();
+                    }
+
+                    // 音名標籤
+                    ctx.shadowBlur = 0;
+                    ctx.fillStyle = '#140c09';
+                    ctx.font = `900 ${Math.max(8, Math.round(r * 0.68))}px "Fredoka", sans-serif`;
+                    ctx.textAlign = 'center';
+                    ctx.textBaseline = 'middle';
+                    ctx.fillText(k.pitchName, cx, y + 0.5);
+
+                    ctx.restore();
+                }
+
+                // 開場倒數（固定繪製於可視捲動視窗中央）
+                if (state.isPlaying && !state.isPaused && state.songTime < 0) {
+                    const count = Math.ceil(Math.abs(state.songTime));
+                    const viewCenterX = stageScroll.scrollLeft + stageScroll.clientWidth / 2;
+                    ctx.save();
+                    ctx.fillStyle = 'rgba(253, 224, 71, 0.92)';
+                    ctx.font = '900 44px "Fredoka", sans-serif';
+                    ctx.textAlign = 'center';
+                    ctx.textBaseline = 'middle';
+                    ctx.shadowColor = 'rgba(245, 158, 11, 0.8)';
+                    ctx.shadowBlur = 16;
+                    ctx.fillText(count > 0 ? count : 'GO!', viewCenterX, height * 0.44);
+                    ctx.restore();
+                }
+            } else {
+                const viewCenterX = stageScroll.scrollLeft + stageScroll.clientWidth / 2;
+                ctx.save();
+                ctx.fillStyle = 'rgba(254, 243, 199, 0.16)';
+                ctx.font = '700 17px "Noto Sans TC", sans-serif';
+                ctx.textAlign = 'center';
+                ctx.fillText('自由敲擊上下雙排 52 鍵紅木琴鍵，感受完整 4.3 八度共鳴 🎵', viewCenterX, height * 0.48);
+                ctx.restore();
+            }
+
+            // 3. 繪製擴散波紋、星火粒子與判定文字
+            for (const r of state.ripples) {
+                ctx.save();
+                ctx.globalAlpha = Math.max(0, r.alpha);
+                ctx.strokeStyle = r.color;
+                ctx.lineWidth = 2.2;
+                ctx.beginPath();
+                ctx.arc(r.x, r.y, r.radius, 0, Math.PI * 2);
+                ctx.stroke();
+
+                if (r.label) {
+                    ctx.fillStyle = r.color;
+                    ctx.font = '900 14px "Fredoka", sans-serif';
+                    ctx.textAlign = 'center';
+                    ctx.fillText(r.label, r.x, r.y - r.radius * 0.55);
+                }
+                ctx.restore();
+            }
+
+            for (const p of state.particles) {
+                ctx.save();
+                ctx.globalAlpha = Math.max(0, p.alpha);
+                ctx.fillStyle = p.color;
+                ctx.beginPath();
+                ctx.arc(p.x, p.y, p.radius, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.restore();
+            }
+
+            for (const j of state.judgements) {
+                ctx.save();
+                ctx.globalAlpha = Math.max(0, j.alpha);
+                ctx.fillStyle = j.color;
+                ctx.font = '900 14px "Fredoka", "Noto Sans TC", sans-serif';
+                ctx.textAlign = 'center';
+                ctx.fillText(j.text, j.x, j.y);
+                ctx.restore();
+            }
+        }
+
+        // 13. 遊戲流程控制
+        async function startGame() {
+            await audioEngine.init();
+            if (state.mode !== 'rhythm') return;
+
+            if (!state.isPlaying) {
+                loadSong(state.songId);
+                state.isPlaying = true;
+                state.isPaused = false;
+                scrollToOctave(SONGS[state.songId].focusOctave || 4);
+            } else {
+                state.isPaused = false;
+            }
+
+            startOverlay.classList.add('hidden');
+            resultModal.classList.add('hidden');
+            resultModal.classList.remove('flex');
+            btnPlayPause.textContent = '⏸ 暫停';
+        }
+
+        function pauseGame() {
+            if (!state.isPlaying) return;
+            state.isPaused = true;
+            overlayTitle.textContent = '已暫停演奏';
+            overlayDesc.textContent = `目前曲目：${SONGS[state.songId].title}`;
+            btnOverlayStart.textContent = '▶ 繼續演奏';
+            startOverlay.classList.remove('hidden');
+            btnPlayPause.textContent = '▶ 繼續';
+        }
+
+        function togglePlayPause() {
+            if (state.mode !== 'rhythm') return;
+            if (!state.isPlaying || state.isPaused) {
+                startGame();
+            } else {
+                pauseGame();
+            }
+        }
+
+        function finishSong() {
+            state.isPlaying = false;
+            state.isPaused = false;
+            btnPlayPause.textContent = '▶ 開始遊戲';
+
+            const total = state.perfectCount + state.goodCount + state.missCount;
+            const acc = total === 0 ? 100 : Math.round(((state.perfectCount + state.goodCount * 0.65) / total) * 100);
+            let stars = '⭐';
+            if (acc >= 90) stars = '⭐⭐⭐';
+            else if (acc >= 70) stars = '⭐⭐';
+
+            document.getElementById('resultStars').textContent = stars;
+            document.getElementById('resultSongName').textContent = SONGS[state.songId].title + (state.autoDemo ? '（自動示範）' : '');
+            document.getElementById('resScore').textContent = state.score.toLocaleString();
+            document.getElementById('resCombo').textContent = state.maxCombo;
+            document.getElementById('resAcc').textContent = `${acc}%`;
+            document.getElementById('resBreakdown').textContent = `${state.perfectCount} / ${state.goodCount} / ${state.missCount}`;
+
+            resultModal.classList.remove('hidden');
+            resultModal.classList.add('flex');
+        }
+
+        function switchMode(newMode) {
+            state.mode = newMode;
+            state.isPlaying = false;
+            state.isPaused = false;
+            resultModal.classList.add('hidden');
+            resultModal.classList.remove('flex');
+
+            if (newMode === 'rhythm') {
+                btnModeRhythm.classList.add('active-tab');
+                btnModeRhythm.classList.remove('text-amber-200/80');
+                btnModeFree.classList.remove('active-tab');
+                btnModeFree.classList.add('text-amber-200/80');
+
+                rhythmHud.classList.remove('hidden');
+                freePlayHud.classList.add('hidden');
+                progressBarWrap.classList.remove('hidden');
+
+                btnPlayPause.classList.remove('hidden');
+                btnRestart.classList.remove('hidden');
+                btnAutoDemo.classList.remove('hidden');
+                btnPlayPause.textContent = '▶ 開始遊戲';
+
+                loadSong(state.songId);
+                overlayTitle.textContent = SONGS[state.songId].title;
+                overlayDesc.textContent = '圓球代表下排自然音，菱形代表上排半音木鍵！準備好就開始吧。';
+                btnOverlayStart.textContent = '▶ 開始演奏';
+                startOverlay.classList.remove('hidden');
+            } else {
+                btnModeFree.classList.add('active-tab');
+                btnModeFree.classList.remove('text-amber-200/80');
+                btnModeRhythm.classList.remove('active-tab');
+                btnModeRhythm.classList.add('text-amber-200/80');
+
+                rhythmHud.classList.add('hidden');
+                freePlayHud.classList.remove('hidden');
+                freePlayHud.classList.add('flex');
+                progressBarWrap.classList.add('hidden');
+                startOverlay.classList.add('hidden');
+
+                btnPlayPause.classList.add('hidden');
+                btnRestart.classList.add('hidden');
+                btnAutoDemo.classList.add('hidden');
+
+                audioEngine.init();
+                showToast('已切換至 52 鍵自由演奏模式 🎹');
+            }
+        }
+
+        // 14. 綁定介面按鈕事件
+        btnModeRhythm.addEventListener('click', () => switchMode('rhythm'));
+        btnModeFree.addEventListener('click', () => switchMode('free'));
+        btnOverlayStart.addEventListener('click', startGame);
+        btnPlayPause.addEventListener('click', togglePlayPause);
+
+        btnRestart.addEventListener('click', () => {
+            if (state.mode !== 'rhythm') return;
+            loadSong(state.songId);
+            state.isPlaying = false;
+            startGame();
+        });
+
+        btnAutoDemo.addEventListener('click', () => {
+            state.autoDemo = !state.autoDemo;
+            btnAutoDemo.textContent = state.autoDemo ? '🤖 自動示範: 開' : '🤖 自動示範: 關';
+            if (state.autoDemo) {
+                btnAutoDemo.classList.add('border-amber-400', 'text-amber-300');
+                showToast('已開啟自動示範，欣賞雙排馬林巴琴演奏！');
+                if (!state.isPlaying) startGame();
+            } else {
+                btnAutoDemo.classList.remove('border-amber-400', 'text-amber-300');
+                showToast('已關閉自動示範，換你親自挑戰！');
+            }
+        });
+
+        btnStyleToggle.addEventListener('click', () => {
+            state.styleMode = state.styleMode === 'wood' ? 'rainbow' : 'wood';
+            btnStyleToggle.textContent = state.styleMode === 'wood' ? '🪵 經典紅木' : '🌈 彩虹音階';
+            applyBarColors();
+        });
+
+        btnFitToggle.addEventListener('click', () => {
+            state.compactFit = !state.compactFit;
+            stageInner.classList.toggle('compact-fit', state.compactFit);
+            btnFitToggle.textContent = state.compactFit ? '🖥️ 全景 52 鍵' : '🔍 寬鍵捲動';
+            // 等待 CSS transition 後重新量測精準對齊座標
+            setTimeout(resizeCanvasAndMetrics, 260);
+        });
+
+        btnToggleKeys.addEventListener('click', () => {
+            state.showKeyLabels = !state.showKeyLabels;
+            btnToggleKeys.textContent = state.showKeyLabels ? '⌨️ 提示: 開' : '⌨️ 提示: 關';
+            updateKeyboardMapping();
+        });
+
+        btnMute.addEventListener('click', () => {
+            const nextMute = !audioEngine.muted;
+            audioEngine.setMuted(nextMute);
+            btnMute.textContent = nextMute ? '🔇 靜音' : '🔊 音效';
+        });
+
+        btnOctDown.addEventListener('click', () => shiftKeyboardOctave(-1));
+        btnOctUp.addEventListener('click', () => shiftKeyboardOctave(1));
+
+        document.querySelectorAll('.scroll-jump-btn').forEach((btn) => {
+            btn.addEventListener('click', () => {
+                const ratio = parseFloat(btn.dataset.scroll);
+                const maxScroll = stageScroll.scrollWidth - stageScroll.clientWidth;
+                stageScroll.scrollTo({ left: maxScroll * ratio, behavior: 'smooth' });
+            });
+        });
+
+        songSelect.addEventListener('change', (e) => {
+            state.isPlaying = false;
+            state.isPaused = false;
+            loadSong(e.target.value);
+            scrollToOctave(SONGS[state.songId].focusOctave || 4);
+            overlayTitle.textContent = SONGS[state.songId].title;
+            overlayDesc.textContent = '圓球為下排自然音、菱形為上排半音木鍵，點擊開始演奏！';
+            btnOverlayStart.textContent = '▶ 開始演奏';
+            startOverlay.classList.remove('hidden');
+            btnPlayPause.textContent = '▶ 開始遊戲';
+        });
+
+        speedSelect.addEventListener('change', (e) => {
+            state.speed = parseFloat(e.target.value);
+            const wasPlaying = state.isPlaying;
+            state.isPlaying = false;
+            loadSong(state.songId);
+            showToast(`演奏速度已調整為 ${state.speed}x`);
+            if (wasPlaying) startGame();
+        });
+
+        document.getElementById('btnModalReplay').addEventListener('click', () => {
+            resultModal.classList.add('hidden');
+            resultModal.classList.remove('flex');
+            loadSong(state.songId);
+            startGame();
+        });
+
+        document.getElementById('btnModalNext').addEventListener('click', () => {
+            const keys = Object.keys(SONGS);
+            const nextSongId = keys[(keys.indexOf(state.songId) + 1) % keys.length];
+            songSelect.value = nextSongId;
+            resultModal.classList.add('hidden');
+            resultModal.classList.remove('flex');
+            loadSong(nextSongId);
+            startGame();
+        });
+
+        // 15. 初始化啟動
+        window.addEventListener('resize', resizeCanvasAndMetrics);
+        window.onload = function () {
+            buildMarimbaKeyboard();
+            resizeCanvasAndMetrics();
+            loadSong(state.songId);
+            // 預設將視角置中於中央 C (C4) 附近
+            setTimeout(() => {
+                resizeCanvasAndMetrics();
+                scrollToOctave(4);
+            }, 60);
+            requestAnimationFrame(gameLoop);
+        };
+    </script>
+</body>
+</html>
