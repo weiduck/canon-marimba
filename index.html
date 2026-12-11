@@ -316,26 +316,23 @@
         #stageInner { display: flex; flex-direction: column; flex: 1 0 auto; }
         #canvasWrapper { flex: 1 1 auto; height: auto !important; min-height: 110px; }
         .marimba-frame { flex-shrink: 0; }
+        #startOverlay .text-4xl { display: none; }
+        .justify-end { justify-content: flex-end; }
+        .min-w-\[86px\] { min-width: 86px; }
+        .max-w-\[210px\] { max-width: 210px; }
+        @media (max-height: 900px) {
+            .accidental-row { height: 82px; margin-bottom: 4px; }
+            .natural-row { height: 106px; }
+            .marimba-frame { padding: 6px 6px 10px 6px; }
+        }
     </style>
 </head>
 <body class="flex flex-col items-center justify-between p-2 sm:p-3">
 
-    <!-- 頂部導覽與設定列 -->
-    <header class="w-full max-w-[1440px] flex flex-col gap-2 mb-2">
-        <div class="flex flex-wrap items-center justify-between gap-2 bg-[#261b15]/92 border border-amber-500/20 rounded-2xl px-3.5 py-2 shadow-lg">
-            <!-- 品牌標題 -->
-            <div class="flex items-center gap-2.5">
-                <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-amber-400 to-orange-600 flex items-center justify-center shadow-md text-xl" aria-hidden="true">
-                    🪵
-                </div>
-                <div>
-                    <h1 class="text-base sm:text-lg font-black tracking-wide text-amber-100 leading-tight">
-                        木韻馬林巴 <span class="text-xs font-bold text-amber-400 align-middle ml-1">4.3 八度 52 鍵</span>
-                    </h1>
-                    <p class="text-[11px] text-amber-300/70 leading-tight">Concert Marimba A2 – C7（含完整半音雙排琴鍵）</p>
-                </div>
-            </div>
-
+    <!-- 頂部控制列（iPad 精簡版：一列放完，把高度留給落鍵區） -->
+    <header class="w-full max-w-[1440px] mb-1.5">
+        <div class="flex flex-wrap items-center gap-2 bg-[#261b15]/92 border border-amber-500/20 rounded-2xl px-3 py-1.5 shadow-lg">
+            <h1 class="text-base font-black tracking-wide text-amber-100 leading-tight shrink-0">🪵 木韻馬林巴</h1>
             <!-- 模式切換器 -->
             <div class="flex items-center bg-[#160f0c] p-1 rounded-xl border border-amber-500/20">
                 <button id="btnModeRhythm" class="mode-tab active-tab px-3 py-1.5 rounded-lg text-xs sm:text-sm font-bold transition-all cursor-pointer">
@@ -345,40 +342,30 @@
                     🎹 自由演奏
                 </button>
             </div>
-
-            <!-- 視覺與音效開關 -->
-            <div class="flex flex-wrap items-center gap-1.5">
-                <button id="btnStyleToggle" class="px-2.5 py-1.5 rounded-xl bg-[#160f0c] border border-amber-500/25 text-xs font-bold text-amber-200 hover:border-amber-400 transition cursor-pointer" title="切換經典紅木 / 彩虹音階配色">
-                    🪵 經典紅木
-                </button>
-                <button id="btnFitToggle" class="px-2.5 py-1.5 rounded-xl bg-[#160f0c] border border-amber-500/25 text-xs font-bold text-amber-200 hover:border-amber-400 transition cursor-pointer" title="切換寬鍵舒適捲動 / 全景 52 鍵同屏">
-                    🔍 寬鍵捲動
-                </button>
-                <button id="btnToggleKeys" class="px-2.5 py-1.5 rounded-xl bg-[#160f0c] border border-amber-500/25 text-xs font-bold text-amber-200 hover:border-amber-400 transition cursor-pointer" title="顯示或隱藏電腦鍵盤按鍵提示">
-                    ⌨️ 提示: 開
-                </button>
-                <button id="btnMute" class="px-2.5 py-1.5 rounded-xl bg-[#160f0c] border border-amber-500/25 text-xs font-bold text-amber-200 hover:border-amber-400 transition cursor-pointer" title="靜音 / 開啟音效">
-                    🔊 音效
-                </button>
-            </div>
-        </div>
-
-        <!-- 節奏模式計分板與曲目選擇列 -->
-        <div id="rhythmHud" class="flex flex-wrap items-center justify-between gap-2 bg-[#261b15]/88 border border-amber-500/15 rounded-2xl px-3.5 py-2 shadow-md">
-            <div class="flex items-center gap-2 flex-wrap">
-                <label for="songSelect" class="text-xs font-bold text-amber-300/80">曲目：</label>
-                <select id="songSelect" class="bg-[#160f0c] text-amber-100 text-xs sm:text-sm font-bold rounded-xl px-3 py-1.5 border border-amber-500/30 focus:outline-none focus:border-amber-400 cursor-pointer">
-                    <option value="canon_c">🎵 C大調卡農（原譜・馬林巴版）</option>
+            <div id="rhythmHud" class="flex flex-1 flex-wrap items-center justify-between gap-2">
+                <div class="flex items-center gap-1.5">
+                    <select id="songSelect" class="bg-[#160f0c] text-amber-100 text-xs sm:text-sm font-bold rounded-xl px-2 py-1.5 max-w-[210px] border border-amber-500/30 focus:outline-none focus:border-amber-400 cursor-pointer">
+                    <option value="canon_c">🎵 C大調卡農</option>
                 </select>
-                <select id="speedSelect" class="bg-[#160f0c] text-amber-200 text-xs font-bold rounded-xl px-2.5 py-1.5 border border-amber-500/25 focus:outline-none cursor-pointer" title="演奏速度">
+                    <select id="speedSelect" class="bg-[#160f0c] text-amber-200 text-xs font-bold rounded-xl px-2.5 py-1.5 border border-amber-500/25 focus:outline-none cursor-pointer" title="演奏速度">
                     <option value="0.75">0.75x 慢速</option>
                     <option value="1" selected>1.0x 標準</option>
                     <option value="1.25">1.25x 挑戰</option>
                 </select>
-            </div>
-
-            <!-- 即時分數、連擊與準確率 -->
-            <div class="flex items-center gap-4 sm:gap-6 ml-auto">
+                </div>
+                <div class="flex items-center gap-1.5">
+                    <button id="btnPlayPause" class="game-btn px-3 py-1.5 rounded-xl text-xs sm:text-sm cursor-pointer min-w-[86px]">
+            ▶ 開始
+        </button>
+                    <button id="btnRestart" class="game-btn-secondary px-3 py-1.5 rounded-xl text-xs sm:text-sm cursor-pointer">
+            🔄 重來
+        </button>
+                    <button id="btnAutoDemo" class="game-btn-secondary border-amber-400 text-amber-300 px-3 py-1.5 rounded-xl text-xs sm:text-sm cursor-pointer">
+            🤖 示範: 開
+        </button>
+                </div>
+                <!-- 即時分數、連擊與準確率 -->
+            <div class="flex items-center gap-3">
                 <div class="text-center">
                     <div class="text-[10px] uppercase tracking-wider text-amber-300/70 font-bold">分數</div>
                     <div id="scoreDisplay" class="text-base sm:text-xl font-black text-amber-400 tabular-nums leading-none">0</div>
@@ -392,21 +379,25 @@
                     <div id="accDisplay" class="text-base sm:text-xl font-black text-sky-300 tabular-nums leading-none">100%</div>
                 </div>
             </div>
-        </div>
-
-        <!-- 自由演奏與鍵盤移調控制列 -->
-        <div id="freePlayHud" class="hidden flex-wrap items-center justify-between gap-2 bg-[#261b15]/88 border border-amber-500/15 rounded-2xl px-3.5 py-2 shadow-md">
-            <div class="text-xs sm:text-sm text-amber-200/90 flex items-center gap-2 flex-wrap">
-                <span>✨</span>
-                <span>支援上下雙排滑音與多指和弦；電腦鍵盤下排 <strong class="text-amber-400">A S D F G H J K L ;</strong>、上排半音 <strong class="text-amber-400">W E T Y U O P</strong>，按 <strong class="text-amber-400">[ / ]</strong> 切換八度。</span>
             </div>
-            <div id="lastNoteBadge" class="px-3 py-1 rounded-full bg-amber-500/20 border border-amber-400/35 text-xs font-bold text-amber-300 shrink-0">
+            <div id="freePlayHud" class="hidden flex-1 items-center justify-end gap-2">
+                <div id="lastNoteBadge" class="px-3 py-1 rounded-full bg-amber-500/20 border border-amber-400/35 text-xs font-bold text-amber-300 shrink-0">
                 等待演奏...
             </div>
+            </div>
+            <button id="btnMute" class="px-2.5 py-1.5 rounded-xl bg-[#160f0c] border border-amber-500/25 text-xs font-bold text-amber-200 hover:border-amber-400 transition cursor-pointer" title="靜音 / 開啟音效">
+                    🔊 音效
+                </button>
+            <span class="hidden"><button hidden id="btnStyleToggle" class="px-2.5 py-1.5 rounded-xl bg-[#160f0c] border border-amber-500/25 text-xs font-bold text-amber-200 hover:border-amber-400 transition cursor-pointer" title="切換經典紅木 / 彩虹音階配色">
+                    🪵 經典紅木
+                </button> <button hidden id="btnFitToggle" class="px-2.5 py-1.5 rounded-xl bg-[#160f0c] border border-amber-500/25 text-xs font-bold text-amber-200 hover:border-amber-400 transition cursor-pointer" title="切換寬鍵舒適捲動 / 全景 52 鍵同屏">
+                    🔍 寬鍵捲動
+                </button> <button hidden id="btnToggleKeys" class="px-2.5 py-1.5 rounded-xl bg-[#160f0c] border border-amber-500/25 text-xs font-bold text-amber-200 hover:border-amber-400 transition cursor-pointer" title="顯示或隱藏電腦鍵盤按鍵提示">
+                    ⌨️ 提示: 開
+                </button></span>
         </div>
-
         <!-- 音域快速定位與鍵盤八度移調列 -->
-        <div class="flex flex-wrap items-center justify-between gap-2 bg-[#1e140f]/90 border border-amber-500/15 rounded-xl px-3 py-1.5 text-xs">
+        <div class="hidden flex-wrap items-center justify-between gap-2 bg-[#1e140f]/90 border border-amber-500/15 rounded-xl px-3 py-1.5 text-xs">
             <div class="flex items-center gap-1.5 flex-wrap">
                 <span class="text-amber-300/75 font-bold">快速捲動音域：</span>
                 <button data-scroll="0" class="scroll-jump-btn px-2.5 py-1 rounded-lg bg-[#2e2018] hover:bg-amber-500/25 text-amber-100 border border-amber-500/20 font-bold cursor-pointer transition">低音 A2–B3</button>
@@ -420,7 +411,7 @@
                 <button id="btnOctUp" class="px-2 py-0.5 rounded-lg bg-[#2e2018] hover:bg-amber-500/30 border border-amber-500/25 font-black text-amber-200 cursor-pointer">] ▶</button>
             </div>
         </div>
-    </header>
+        </header>
 
     <!-- 主遊戲舞台：可捲動且完全對齊的 Canvas 落鍵軌道 + 52 鍵雙排馬林巴琴 -->
     <main class="w-full max-w-[1440px] stage-container rounded-3xl overflow-hidden flex flex-col relative">
@@ -469,18 +460,7 @@
         </div>
     </main>
 
-    <!-- 底部控制列（位於遊戲畫布之外） -->
-    <footer class="w-full max-w-[1440px] flex flex-wrap items-center justify-center gap-2.5 sm:gap-3 mt-3 mb-1">
-        <button id="btnPlayPause" class="game-btn px-5 py-2.5 rounded-2xl text-xs sm:text-sm cursor-pointer min-w-[112px]">
-            ▶ 開始遊戲
-        </button>
-        <button id="btnRestart" class="game-btn-secondary px-4 py-2.5 rounded-2xl text-xs sm:text-sm cursor-pointer">
-            🔄 重新開始
-        </button>
-        <button id="btnAutoDemo" class="game-btn-secondary border-amber-400 text-amber-300 px-4 py-2.5 rounded-2xl text-xs sm:text-sm cursor-pointer">
-            🤖 自動示範: 開
-        </button>
-    </footer>
+
 
     <!-- 曲目完成結算彈窗（取代 alert） -->
     <div id="resultModal" class="fixed inset-0 bg-black/75 backdrop-blur-sm hidden items-center justify-center p-4 z-50">
@@ -738,7 +718,7 @@
             isPlaying: false,
             isPaused: false,
             autoDemo: true,
-            showKeyLabels: true,
+            showKeyLabels: false,
 
             // 時間與譜面
             songTime: 0,
@@ -1565,7 +1545,7 @@
         function finishSong() {
             state.isPlaying = false;
             state.isPaused = false;
-            btnPlayPause.textContent = '▶ 開始遊戲';
+            btnPlayPause.textContent = '▶ 開始';
 
             const total = state.perfectCount + state.goodCount + state.missCount;
             const acc = total === 0 ? 100 : Math.round(((state.perfectCount + state.goodCount * 0.65) / total) * 100);
@@ -1604,7 +1584,7 @@
                 btnPlayPause.classList.remove('hidden');
                 btnRestart.classList.remove('hidden');
                 btnAutoDemo.classList.remove('hidden');
-                btnPlayPause.textContent = '▶ 開始遊戲';
+                btnPlayPause.textContent = '▶ 開始';
 
                 loadSong(state.songId);
                 overlayTitle.textContent = SONGS[state.songId].title;
@@ -1647,7 +1627,7 @@
 
         btnAutoDemo.addEventListener('click', () => {
             state.autoDemo = !state.autoDemo;
-            btnAutoDemo.textContent = state.autoDemo ? '🤖 自動示範: 開' : '🤖 自動示範: 關';
+            btnAutoDemo.textContent = state.autoDemo ? '🤖 示範: 開' : '🤖 示範: 關';
             if (state.autoDemo) {
                 btnAutoDemo.classList.add('border-amber-400', 'text-amber-300');
                 showToast('已開啟自動示範，欣賞雙排馬林巴琴演奏！');
@@ -1704,7 +1684,7 @@
             overlayDesc.textContent = '圓球為下排自然音、菱形為上排半音木鍵，點擊開始演奏！';
             btnOverlayStart.textContent = '▶ 開始演奏';
             startOverlay.classList.remove('hidden');
-            btnPlayPause.textContent = '▶ 開始遊戲';
+            btnPlayPause.textContent = '▶ 開始';
         });
 
         speedSelect.addEventListener('change', (e) => {
